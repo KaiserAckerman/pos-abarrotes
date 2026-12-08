@@ -4,7 +4,7 @@ Punto de venta de escritorio para una tienda pequeña de abarrotes, papelería e
 
 ![Pantalla de venta](docs/img/pantalla-vender.png)
 
-> **Estado:** proyecto base (versión 0.1.0). Ya abre la ventana, crea la base de datos y busca productos por código de barras. La venta completa se construye en la fase 1 (ver [docs/01-vision-y-alcance.md](docs/01-vision-y-alcance.md)).
+> **Estado:** proyecto base (versión 0.1.0). Ya abre la ventana, crea la base de datos y busca productos por código de barras. La venta completa se construye en la fase 1. El avance etapa por etapa está en [docs/ESTADO.md](docs/ESTADO.md).
 
 ## Con qué está hecho
 
