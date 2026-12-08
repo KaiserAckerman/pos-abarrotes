@@ -1,0 +1,37 @@
+[package]
+name = "pos-abarrotes"
+version = "0.1.0"
+description = "Punto de venta de escritorio, offline-first"
+license = "MIT"
+edition = "2021"
+rust-version = "1.92"
+
+[lib]
+# El nombre lleva "_lib" para que no choque con el ejecutable en Windows.
+name = "pos_abarrotes_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+tauri = { version = "2.13", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# SQLite compilado dentro del programa ("bundled"): no hay que instalar nada en la PC de la tienda.
+rusqlite = { version = "0.43", features = ["bundled"] }
+# Migraciones: liviana, usa PRAGMA user_version en lugar de una tabla extra.
+rusqlite_migration = "2.9"
+thiserror = "2"
+# Registro de errores en archivo para revisarlo por soporte remoto.
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-appender = "0.2"
+
+[profile.release]
+# Instalador más chico para la PC de la tienda.
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
