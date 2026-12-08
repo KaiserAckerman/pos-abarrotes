@@ -1,0 +1,54 @@
+/* POS Abarrotes · Tokens de diseño (Dirección A: Fluent 2)
+   Fuente de verdad del estilo visual. Escrito a mano el 2026-12-08: el generador
+   --design-system de ui-ux-pro-max no devolvió Fluent 2 (ver MASTER.md). */
+:root{
+  /* Color: superficies y texto */
+  --color-background:#F3F3F3;      /* fondo de la ventana */
+  --color-card:#FFFFFF;            /* tarjetas, lista de venta, diálogos */
+  --color-muted:#FAFAFA;           /* teclado numérico, hover de botones estándar */
+  --color-foreground:#1B1B1B;      /* texto principal (17:1 sobre blanco) */
+  --color-muted-foreground:#5C5C5C;/* texto secundario (6.7:1 sobre blanco) */
+  --color-border:#D1D1D1;          /* borde de controles */
+  --color-divider:#EBEBEB;         /* separadores de renglones */
+  /* Color: significado fijo (04-guia-ui-ux.md) */
+  --color-primary:#0F7B0F;         /* verde: acción principal (Efectivo, Guardar, Terminar venta) */
+  --color-primary-hover:#0C650C;
+  --color-on-primary:#FFFFFF;
+  --color-primary-soft:#DFF6DD;    /* fondo de “con internet”, renglón recién agregado */
+  --color-primary-ink:#0E5C0E;     /* texto verde sobre blanco o verde suave */
+  --color-destructive:#C42B1C;     /* rojo: cancelar, quitar, borrar (siempre con confirmación o deshacer) */
+  --color-destructive-soft:#FDE7E9;
+  --color-on-destructive:#FFFFFF;
+  --color-accent:#0F6CBD;          /* azul: navegación, íconos de pestañas, selección */
+  --color-accent-soft:#EBF3FC;
+  --color-warning-bg:#FFF4CE;      /* ámbar: avisos (sin internet, stock bajo) */
+  --color-warning-border:#F2D893;
+  --color-warning-ink:#5C3D00;
+  --color-warning-icon:#9D5D00;
+  --color-ring:#000000;            /* anillo de foco */
+  /* Categorías (puntos de color en botones rápidos; nunca la única señal) */
+  --cat-abarrotes:#C46A00;--cat-bebidas:#1D6FD1;--cat-dulces:#B0306A;--cat-papeleria:#6B4BC4;--cat-impresiones:#0E7C66;
+  /* Tipografía */
+  --font-body:"Segoe UI Variable Text","Segoe UI","Noto Sans",sans-serif;
+  --font-heading:var(--font-body);
+  --text-label:16px;   /* mínimo absoluto, solo etiquetas secundarias */
+  --text-base:20px;    /* mínimo para texto */
+  --text-item:22px;    /* nombre de producto en la venta */
+  --text-title:24px;
+  --text-page:32px;
+  --text-total:72px;   /* total a cobrar (mínimo 64px) */
+  --text-change:96px;  /* cambio a entregar */
+  --weight-regular:400;--weight-semibold:600;--weight-bold:700;
+  /* Forma y profundidad */
+  --radius-control:4px;
+  --radius-card:8px;
+  --shadow-card:0 0 2px rgba(0,0,0,.12),0 1px 2px rgba(0,0,0,.14);
+  --shadow-dialog:0 0 8px rgba(0,0,0,.12),0 32px 64px rgba(0,0,0,.24);
+  /* Tamaños y espacios */
+  --control-min-height:64px;
+  --control-pay-height:84px;
+  --space-gap:12px;    /* separación mínima entre botones */
+  --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:24px;--space-6:32px;
+  --icon-size:28px;
+  --motion-duration:0ms; /* sin animaciones decorativas */
+}

@@ -1,0 +1,48 @@
+<script lang="ts" module>
+  // Íconos Phosphor (peso regular) incluidos en la app como SVG (licencia MIT).
+  // Para agregar uno: importa su archivo con ?raw y súmalo al mapa.
+  import shoppingCart from "@phosphor-icons/core/assets/regular/shopping-cart.svg?raw";
+  import packageIcon from "@phosphor-icons/core/assets/regular/package.svg?raw";
+  import printer from "@phosphor-icons/core/assets/regular/printer.svg?raw";
+  import chartBar from "@phosphor-icons/core/assets/regular/chart-bar.svg?raw";
+  import gear from "@phosphor-icons/core/assets/regular/gear.svg?raw";
+  import barcode from "@phosphor-icons/core/assets/regular/barcode.svg?raw";
+  import warning from "@phosphor-icons/core/assets/regular/warning.svg?raw";
+  import checkCircle from "@phosphor-icons/core/assets/regular/check-circle.svg?raw";
+  import database from "@phosphor-icons/core/assets/regular/database.svg?raw";
+
+  const icons = {
+    "shopping-cart": shoppingCart,
+    package: packageIcon,
+    printer,
+    "chart-bar": chartBar,
+    gear,
+    barcode,
+    warning,
+    "check-circle": checkCircle,
+    database,
+  } as const;
+
+  export type IconName = keyof typeof icons;
+</script>
+
+<script lang="ts">
+  let { name, size = 28 }: { name: IconName; size?: number } = $props();
+</script>
+
+<span class="icon" style:width="{size}px" style:height="{size}px" aria-hidden="true">
+  {@html icons[name]}
+</span>
+
+<style>
+  .icon {
+    display: inline-flex;
+    flex: none;
+    color: inherit;
+  }
+  .icon :global(svg) {
+    width: 100%;
+    height: 100%;
+    fill: currentColor;
+  }
+</style>

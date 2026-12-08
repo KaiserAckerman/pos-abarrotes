@@ -1,0 +1,123 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import Icon, { type IconName } from "./lib/components/Icon.svelte";
+  import { getAppStatus, type AppStatus } from "./lib/api";
+  import SaleScreen from "./lib/screens/SaleScreen.svelte";
+  import PlaceholderScreen from "./lib/screens/PlaceholderScreen.svelte";
+  import SettingsScreen from "./lib/screens/SettingsScreen.svelte";
+
+  type ScreenId = "sale" | "products" | "printing" | "reports" | "settings";
+
+  interface Tab {
+    id: ScreenId;
+    label: string;
+    icon: IconName;
+    /** Si el módulo es opcional, el nombre de su feature flag en `settings`. */
+    feature?: string;
+  }
+
+  const allTabs: Tab[] = [
+    { id: "sale", label: "Vender", icon: "shopping-cart" },
+    { id: "products", label: "Productos", icon: "package" },
+    { id: "printing", label: "Impresiones", icon: "printer", feature: "printing" },
+    { id: "reports", label: "Reportes", icon: "chart-bar", feature: "reports" },
+    { id: "settings", label: "Configuración", icon: "gear" },
+  ];
+
+  // El programa siempre abre en Vender (04-guia-ui-ux.md).
+  let current = $state<ScreenId>("sale");
+  let status = $state<AppStatus | null>(null);
+  let loadError = $state<string | null>(null);
+
+  // Las pestañas de módulos apagados no aparecen (D10).
+  let tabs = $derived(allTabs.filter((t) => !t.feature || status?.features[t.feature]));
+
+  onMount(async () => {
+    try {
+      status = await getAppStatus();
+    } catch (e) {
+      loadError = String(e);
+    }
+  });
+</script>
+
+<div class="shell">
+  <nav class="tabs" aria-label="Pantallas">
+    {#each tabs as tab (tab.id)}
+      <button
+        class="tab"
+        class:active={current === tab.id}
+        aria-current={current === tab.id ? "page" : undefined}
+        onclick={() => (current = tab.id)}
+      >
+        <Icon name={tab.icon} />
+        <span>{tab.label}</span>
+      </button>
+    {/each}
+  </nav>
+
+  {#if loadError}
+    <div class="infobar notice" role="alert">
+      <Icon name="warning" />
+      <span>No se pudo abrir la base de datos. {loadError}</span>
+    </div>
+  {/if}
+
+  <main class="content">
+    {#if current === "sale"}
+      <SaleScreen />
+    {:else if current === "products"}
+      <PlaceholderScreen title="Productos" icon="package" phase="la fase 1" />
+    {:else if current === "printing"}
+      <PlaceholderScreen title="Impresiones" icon="printer" phase="la fase 2" />
+    {:else if current === "reports"}
+      <PlaceholderScreen title="Reportes" icon="chart-bar" phase="la fase 4" />
+    {:else if current === "settings"}
+      <SettingsScreen {status} />
+    {/if}
+  </main>
+</div>
+
+<style>
+  .shell {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+  }
+  .tabs {
+    display: flex;
+    gap: var(--space-2);
+    padding: 0 var(--space-4);
+    background: var(--color-card);
+    border-bottom: 1px solid var(--color-divider);
+  }
+  .tab {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--control-min-height);
+    padding: 0 var(--space-4);
+    border: none;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: var(--color-foreground);
+  }
+  .tab :global(.icon) {
+    color: var(--color-accent);
+  }
+  .tab:hover {
+    background: var(--color-muted);
+  }
+  .tab.active {
+    border-bottom-color: var(--color-accent);
+    font-weight: var(--weight-semibold);
+  }
+  .notice {
+    margin: var(--space-4) var(--space-4) 0;
+  }
+  .content {
+    flex: 1;
+    min-height: 0;
+    padding: var(--space-4);
+  }
+</style>

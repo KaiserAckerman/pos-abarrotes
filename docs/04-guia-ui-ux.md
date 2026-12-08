@@ -1,0 +1,79 @@
+# 04 · Guía de interfaz (UI/UX)
+
+**Quién usa el programa:** el dueño y el personal de la tienda. Todos son adultos mayores con poca experiencia en computadoras. **Todas las reglas de este documento son obligatorias** para cualquier pantalla nueva.
+
+## Principios
+
+1. **Una pantalla principal: Vender.** El programa abre ahí y siempre se puede volver con un botón grande "Volver a vender". Inventario, impresiones, reportes y configuración quedan a un clic, nunca anidados en submenús.
+2. **Ver antes que recordar.** Todo lo que se puede hacer está visible como botón. Nada de clic derecho, doble clic, gestos, atajos obligatorios ni menús de hamburguesa.
+3. **Escribir lo menos posible.** Escanear, tocar botones y usar un teclado numérico grande en pantalla para cantidades, precios y efectivo recibido.
+4. **Un paso a la vez.** En los flujos de varios pasos (cobrar, dar de alta un producto) se muestra solo lo necesario en cada paso.
+5. **Perdonar errores.** Confirmar antes de cancelar o borrar, permitir deshacer la última acción y no perder la venta en curso si se cambia de pantalla.
+6. **Retroalimentación inmediata.** Cada acción tiene una respuesta visible y, cuando aplique, un sonido.
+
+## Tamaños y colores (tokens de diseño)
+
+- **Texto base:** mínimo 20 px. Etiquetas secundarias: mínimo 16 px. Nunca menos.
+- **Total a cobrar:** 64 px o más, en negritas, siempre visible en la pantalla de venta.
+- **Botones:** al menos 64 px de alto, con ícono SVG de Phosphor y texto (por ejemplo, ícono `printer` + "Imprimir"). Nunca emojis. Botones principales a todo lo ancho de su zona.
+- **Separación** de al menos 12 px entre botones para no tocar el equivocado.
+- **Contraste alto:** texto oscuro sobre fondo claro. Nada de gris claro sobre blanco.
+- **Colores con significado fijo:**
+  - Verde: acción principal o positiva (Cobrar, Guardar, Imprimir).
+  - Rojo: cancelar o eliminar (siempre con confirmación).
+  - Azul/neutro: navegación y acciones secundarias.
+  - Amarillo/ámbar: avisos (stock bajo, sin internet).
+- El color nunca es la única señal: siempre va acompañado de texto o ícono.
+- Ventana en pantalla completa o maximizada, pensada para 1366×768 como mínimo.
+
+## Textos
+
+- Español de México, frases cortas, tuteando o con "usted" de forma consistente (por definir con los usuarios).
+- **Sin jerga técnica.** "Este producto no está registrado. ¿Quieres agregarlo?" y no "Error: SKU not found".
+- Los botones dicen lo que hacen: "Cobrar $85.00", no "Aceptar".
+- Los errores dicen qué pasó y qué hacer: "No hay internet. Puedes cobrar con tarjeta directamente en la terminal y marcarlo aquí como 'Tarjeta (manual)'".
+
+## Sonidos
+
+- "Bip" corto al escanear un producto correctamente.
+- Sonido distinto (más grave) si el código no existe.
+- Sonido de confirmación al completar una venta.
+- Volumen configurable desde Configuración.
+
+## Pantalla de venta (referencia)
+
+- **Izquierda / centro:** lista de productos de la venta actual, con letra grande y botones **+ / −** y **quitar** en cada renglón.
+- **Derecha:** total enorme y, debajo, botones grandes **Efectivo** y **Tarjeta**, más **Cancelar venta** (rojo, con confirmación).
+- **Abajo o en una franja:** botones rápidos de productos sin código (dulces, pan, impresiones) agrupados por categoría con color.
+- **Arriba:** usuario actual y botones de navegación (Vender · Productos · Impresiones · Reportes · Configuración), más un indicador de internet.
+- El campo de escaneo está **siempre activo** mientras la pantalla de venta está abierta. El usuario no tiene que hacer clic en ningún campo para escanear.
+
+## Flujo de cobro en efectivo
+
+1. Botón **Efectivo** → teclado numérico con atajos de billetes ($20, $50, $100, $200, $500) y "Exacto".
+2. Se muestra el **cambio** en grande.
+3. Botón **Terminar venta** → sonido de confirmación → la pantalla queda lista para la siguiente venta.
+
+## Acceso
+
+- El programa abre directo en la pantalla **Vender**. No hay selección de usuario ni PIN.
+- No hay roles: todos pueden usar todas las pantallas.
+- Las acciones delicadas (cancelar una venta cerrada, cambiar precios, ajustar inventario, restaurar un respaldo, corte de caja) se protegen con **confirmación**, no con permisos. Restaurar respaldo pide confirmar dos veces.
+
+## Validación con los usuarios
+
+Antes de construir una pantalla importante, se prueba con una maqueta frente a los usuarios reales: se les pide hacer una tarea ("vende dos refrescos y cobra con $100") sin ayudarles, y se anota dónde dudan. Lo que confunda se rediseña.
+
+## Estilo visual (Dirección A · Fluent 2)
+
+Elegido el 2026-12-08 con los usuarios. Detalle completo en `design-system/pos-abarrotes/MASTER.md` y valores en `design-system/pos-abarrotes/tokens.css` (fuente de verdad para el CSS de la app).
+
+- **Idea:** que el programa se sienta parte de Windows. Superficies claras y planas, jerarquía tranquila y un solo botón con relleno de color por zona.
+- **Colores:** fondo #F3F3F3 · superficie #FFFFFF · texto #1B1B1B · texto secundario #5C5C5C · borde #D1D1D1 · verde acción #0F7B0F · rojo cancelar #C42B1C · azul navegación #0F6CBD · ámbar aviso #FFF4CE con texto #5C3D00.
+- **Fuente:** Segoe UI (viene con Windows). Respaldo: Noto Sans (SIL OFL), empaquetada como woff2. Pesos 400 y 600. Números tabulares.
+- **Íconos:** Phosphor, peso regular, SVG incluidos en la app (licencia MIT), de 28 px y siempre con texto.
+- **Radios:** 4 px en controles y 8 px en tarjetas y diálogos.
+- **Sombras:** solo dos, muy ligeras (`--shadow-card` y `--shadow-dialog`). Sin blur, acrílico, mica ni gradientes.
+- **Movimiento:** sin animaciones decorativas.
+- **Componentes clave:** pestañas arriba con subrayado azul; botón primario verde relleno; botones estándar blancos con borde; peligro en texto rojo (relleno rojo solo al confirmar); stepper − cantidad + en un solo control; InfoBar ámbar para avisos.
+- **No usar:** emojis, Inter, Atkinson Hyperlegible, botones saturados del mismo peso, cajas idénticas sin jerarquía, caja negra para el total, textos unidos con " · ", fuentes o íconos cargados desde internet.

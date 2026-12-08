@@ -1,0 +1,36 @@
+# Dependencias de Node
+node_modules/
+
+# Resultado de compilar la interfaz
+dist/
+
+# Resultado de compilar Rust y el instalador
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# Variables de entorno y secretos: NUNCA se suben
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.pfx
+*.p12
+
+# Bases de datos, respaldos y registros locales (pueden tener datos reales)
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+backups/
+logs/
+*.log
+
+# Editores y sistema operativo
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

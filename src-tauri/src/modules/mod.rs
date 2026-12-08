@@ -1,0 +1,6 @@
+//! Módulos de negocio. Cada uno vive en su carpeta y se conecta a la interfaz
+//! a través de `commands.rs`. Los que faltan (sales, printing, scanner,
+//! whatsapp, mercadopago, backup, reports) se agregan en sus fases.
+
+pub mod inventory;
+pub mod settings;

@@ -1,0 +1,67 @@
+# 07 · Decisiones, ideas reservadas y pendientes
+
+> Este archivo es la bitácora del proyecto. Cada decisión nueva se agrega aquí con fecha. Si algo cambia, no se borra la decisión anterior: se marca como reemplazada y se agrega la nueva.
+
+## Decisiones tomadas
+
+| # | Fecha | Decisión | Motivo |
+|---|---|---|---|
+| D1 | 2026-12-07 | Programa de **escritorio offline-first**, no web ni en la nube | Lo esencial debe funcionar sin internet; una sola caja |
+| D2 | 2026-12-07 | Stack: **Tauri 2 + Svelte 5 + TypeScript + Rust + SQLite** | Ligero para una PC modesta; interfaz fácil de personalizar; Rust para hardware y lógica |
+| D3 | 2026-12-07 | Construir desde cero en lugar de adaptar un POS open source | Los existentes son pesados, anticuados o no traen las integraciones; la personalización es la prioridad |
+| D4 | 2026-12-07 | Interfaz diseñada para **adultos mayores** (ver `04-guia-ui-ux.md`) | Los tres usuarios de la tienda son de edad avanzada |
+| D5 | 2026-12-07 | WhatsApp: **WhatsApp Web embebido** en un webview, sin automatización | Volumen bajo; sin riesgo de bloqueo; sin servidor público |
+| D6 | 2026-12-07 | Mercado Pago: integración por **API de Orders** con la Point Smart 2, consultando el estado periódicamente (sin webhooks) | La terminal es compatible; evita depender de un servidor público |
+| D7 | 2026-12-07 | Soporte remoto con **RustDesk**; actualizaciones con **tauri-plugin-updater** y GitHub Releases | Gratis, open source, actualizable sin estar presente |
+| D8 | 2026-12-07 | La PC de la tienda solo recibe instaladores; el desarrollo ocurre en la máquina del desarrollador | Disco de 128 GB; menos cosas que puedan romperse |
+| D9 | 2026-12-07 | Dinero en centavos y cantidades en milésimas (enteros) | Evitar errores de redondeo; granel soportado desde el esquema |
+| D10 | 2026-12-07 | Módulos opcionales con **feature flags** | Agregar funciones sin afectar lo que ya funciona |
+| D11 | 2026-12-07 | Código en inglés; comentarios, docs e interfaz en español de México | Convención del proyecto |
+| D12 | 2026-12-07 | Fase 1 **sin impresora de tickets, cajón, báscula ni pantalla táctil**; quedan reservados en la arquitectura | No se usan hoy; se agregan si se necesitan |
+| D13 | 2026-12-07 | Lector recomendado: **Zebra DS2208 en kit con base** | Lee en 2D en cualquier ángulo, modo manos libres, marca confiable |
+| D14 | 2026-12-08 | Estilo visual **Fluent 2** (dirección A): Segoe UI con respaldo Noto Sans, íconos Phosphor, radios de 4/8 px, sombras mínimas. Tokens en `design-system/pos-abarrotes/` | Los usuarios finales la prefirieron entre tres direcciones; se siente parte de Windows y es ligera para la PC |
+| D15 | 2026-12-08 | **Sin usuarios, roles ni PIN** en la fase 1. El programa abre directo en Vender; las acciones delicadas se protegen con confirmación | Simplicidad para los usuarios; una sola caja de confianza familiar. Reemplaza lo que decían 01, 02, 03 y 04 sobre usuarios con PIN y rol admin |
+| D16 | 2026-12-08 | Fuentes e íconos **empaquetados** dentro del instalador (woff2 + SVG), nunca desde CDN | Offline-first |
+| D17 | 2026-12-08 | Frontend con **Svelte 5 + Vite sin router**: las pantallas se cambian con una variable de estado en `App.svelte` | Son cinco pantallas fijas en pestañas; SvelteKit y los routers agregan dependencias y conceptos que no se usan |
+| D18 | 2026-12-08 | Migraciones con **`rusqlite_migration`** (archivos SQL en `src-tauri/migrations/`, versión en `PRAGMA user_version`) | Más ligera que `refinery`, sin tabla extra; las migraciones se prueban en `cargo test` |
+| D19 | 2026-12-08 | Repositorio **público** con licencia MIT, sin secretos ni datos reales | Sirve de portafolio y permite que el actualizador descargue los releases del mismo repo |
+| D20 | 2026-12-08 | Los comandos de Rust se declaran en `build.rs` y cada ventana necesita permiso explícito en `capabilities/` | La futura ventana de WhatsApp Web no tendrá acceso a ningún comando |
+
+## Ideas reservadas (no se construyen hasta hablarlo con el dueño)
+
+- Venta a granel y báscula.
+- Fiado (cuentas de clientes).
+- Recargas y pago de servicios.
+- Impresora térmica de tickets y cajón de dinero.
+- Pantalla táctil.
+- Proveedores, compras y caducidades.
+- Facturación electrónica (CFDI).
+- Usuarios y PIN (opcional): si más adelante hace falta saber quién vendió o proteger Configuración, se agrega con una migración que crea `users` y columnas `user_id` nulas, sin tocar datos existentes.
+
+## Decisiones técnicas pendientes
+
+- [x] Router del frontend: Svelte + Vite sin router (D17).
+- [x] Librería de migraciones: `rusqlite_migration` (D18).
+- [ ] Impresión de PDF: SumatraPDF por CLI o `pdfium-render` + API de Windows.
+- [ ] Escaneo: WIA directo o NAPS2 por CLI.
+- [x] Repositorio: todo público (D19).
+- [ ] Tutear o usar "usted" en los textos de la interfaz.
+
+## Preguntas abiertas del negocio
+
+- [ ] Modelo exacto de la impresora multifuncional de la tienda.
+- [ ] ¿Vende a granel? ¿Maneja fiado? ¿Vende recargas o cobra servicios?
+- [ ] ¿Cuántos productos tiene aproximadamente la tienda?
+- [ ] Precios actuales de impresiones y copias (B/N, color, por hoja).
+- [ ] ¿Se hace corte de caja por turno, por día o ambos?
+- [ ] ¿En modo integrado, la Point Smart 2 permite seguir cobrando a mano sin el POS?
+- [ ] Confirmar si la PC tiene Windows 10 o 11.
+- [ ] Sin roles, cualquiera puede cambiar precios o cancelar ventas cerradas. ¿Basta con la confirmación o conviene un PIN solo para Configuración?
+
+## Próximos pasos
+
+1. Fase 0: preparar la PC (ESU, RustDesk, carpeta de respaldos) y comprar el lector.
+2. Fase 0.5: prueba de tareas con el prototipo v2 frente a los usuarios, y decidir tú o usted.
+3. Fase 0.5: prueba de concepto de WhatsApp Web dentro de Tauri (descargas a la carpeta de impresiones, sesión persistente).
+4. ~~Crear el repositorio con la estructura de `02-arquitectura.md`~~ Hecho: proyecto base con base de datos y migraciones iniciales.
+5. Fase 1: pantalla de venta completa (agregar partidas, cobrar en efectivo, cerrar venta en una transacción).
