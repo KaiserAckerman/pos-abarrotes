@@ -358,3 +358,51 @@ export function cashCancelMovement(movementId: number): Promise<CashOverview> {
 export function cashClose(countedCashCents: number, note: string): Promise<CloseResult> {
   return invoke<CloseResult>("cash_close", { countedCashCents, note });
 }
+
+/** Un renglón del archivo que no se puede cargar. */
+export interface ImportProblem {
+  /** Número de renglón como se ve en Excel. */
+  line: number;
+  message: string;
+}
+
+/** Un renglón bueno, para revisar que el archivo se leyó bien. */
+export interface ImportSampleRow {
+  line: number;
+  name: string;
+  barcode: string | null;
+  category: string | null;
+  priceCents: number;
+  unit: Product["unit"];
+  stockMilli: number | null;
+  /** El producto ya existía y se actualiza. */
+  updates: boolean;
+}
+
+/** Resultado de revisar o cargar un archivo de Excel o CSV (etapa 1.6). */
+export interface ImportSummary {
+  fileName: string;
+  sheetName: string | null;
+  /** Columnas reconocidas, en español. */
+  columns: string[];
+  rowCount: number;
+  newCount: number;
+  updatedCount: number;
+  problemCount: number;
+  /** Solo los primeros 100. */
+  problems: ImportProblem[];
+  newCategories: string[];
+  /** Productos que ya existían y traían existencia: no se cambió. */
+  stockIgnoredCount: number;
+  sample: ImportSampleRow[];
+}
+
+/** Revisa el archivo sin guardar nada. */
+export function catalogImportPreview(fileName: string, bytes: number[]): Promise<ImportSummary> {
+  return invoke<ImportSummary>("catalog_import_preview", { fileName, bytes });
+}
+
+/** Respalda la base y carga los renglones buenos (ya confirmado). */
+export function catalogImport(fileName: string, bytes: number[]): Promise<ImportSummary> {
+  return invoke<ImportSummary>("catalog_import", { fileName, bytes });
+}

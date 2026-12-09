@@ -14,6 +14,7 @@ use crate::modules::sales::closing::{self, CashOverview, Closing};
 use crate::modules::sales::history::{self, SaleDetail, SaleSummary};
 use crate::modules::sales::{draft, CurrentSale, SaleView};
 use crate::modules::inventory::catalog::{self, Category, ProductDetail, ProductInput, ProductList};
+use crate::modules::inventory::import::{self, ImportSummary};
 use crate::modules::inventory::stock::{self, Movement};
 use crate::modules::{inventory, settings};
 
@@ -236,6 +237,29 @@ pub fn catalog_update(db: State<'_, Db>, id: i64, product: ProductInput) -> AppR
 #[tauri::command]
 pub fn catalog_deactivate(db: State<'_, Db>, id: i64) -> AppResult<()> {
     catalog::deactivate(&*lock(&db)?, id)
+}
+
+/// Cargar desde Excel o CSV, paso 1: revisa el archivo sin guardar nada y
+/// dice cuántos productos son nuevos, cuántos se actualizan y qué renglones
+/// tienen problemas.
+#[tauri::command]
+pub fn catalog_import_preview(db: State<'_, Db>, file_name: String, bytes: Vec<u8>) -> AppResult<ImportSummary> {
+    import::run(&mut *lock(&db)?, &file_name, &bytes, false)
+}
+
+/// Cargar desde Excel o CSV, paso 2 (ya confirmado): respalda la base y
+/// guarda los renglones buenos en una sola transacción.
+#[tauri::command]
+pub fn catalog_import(db: State<'_, Db>, file_name: String, bytes: Vec<u8>) -> AppResult<ImportSummary> {
+    let mut conn = lock(&db)?;
+    if let Some(dir) = db.path.parent() {
+        let file = db::backup_to(&conn, &dir.join("backups"), "antes-de-cargar-catalogo")?;
+        tracing::info!(?file, "respaldo antes de cargar el catálogo");
+    }
+    let summary = import::run(&mut conn, &file_name, &bytes, true)?;
+    tracing::info!(file = %file_name, new = summary.new_count, updated = summary.updated_count,
+        problems = summary.problem_count, "catálogo cargado desde archivo");
+    Ok(summary)
 }
 
 /// Botones rápidos de la pantalla Vender.

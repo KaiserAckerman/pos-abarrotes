@@ -2,6 +2,7 @@
 
 pub mod catalog;
 pub mod demo;
+pub mod import;
 pub mod stock;
 
 use rusqlite::{Connection, OptionalExtension, Row};

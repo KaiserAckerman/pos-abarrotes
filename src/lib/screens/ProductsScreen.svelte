@@ -1,11 +1,13 @@
 <script lang="ts">
   // Pantalla Productos (etapa 1.3): buscar, alta, edición y "Alta rápida".
   // Etapa 1.4: filtro "Se están acabando" (en su mínimo o abajo).
+  // Etapa 1.6: "Cargar desde Excel" (ImportPanel).
   // Con el lector: si el código ya existe se abre para editarlo; si no, se
   // abre el alta con el código ya puesto.
   import { onMount } from "svelte";
   import Icon from "../components/Icon.svelte";
   import ProductForm from "../components/ProductForm.svelte";
+  import ImportPanel from "../components/ImportPanel.svelte";
   import {
     catalogCategories,
     catalogFindBarcode,
@@ -40,6 +42,8 @@
 
   /** Formulario abierto: producto a editar, o null para uno nuevo. */
   let editing = $state<{ product: ProductDetail | null; barcode: string } | null>(null);
+  /** Pantalla de "Cargar desde Excel" abierta. */
+  let importing = $state(false);
 
   let isCode = $derived(/^\d+$/.test(query.trim()));
 
@@ -109,6 +113,18 @@
     closeForm(isNew ? `Se guardó el producto nuevo: ${product.name}.` : `Se guardaron los cambios de ${product.name}.`);
   }
 
+  async function imported(text: string) {
+    sound.done();
+    importing = false;
+    fromSale = false;
+    try {
+      categories = await catalogCategories();
+    } catch (e) {
+      error = String(e);
+    }
+    closeForm(text);
+  }
+
   function removed(name: string) {
     fromSale = false;
     closeForm(`Se quitó ${name} del catálogo.`);
@@ -139,7 +155,9 @@
 </script>
 
 <section class="card products">
-  {#if editing}
+  {#if importing}
+    <ImportPanel onDone={imported} onClose={() => ((importing = false), closeForm())} />
+  {:else if editing}
     <ProductForm
       product={editing.product}
       initialBarcode={editing.barcode}
@@ -151,10 +169,16 @@
   {:else}
     <header class="top">
       <h1>Productos</h1>
-      <button class="btn btn-primary" onclick={() => openForm(null)}>
-        <Icon name="plus" />
-        Nuevo producto
-      </button>
+      <div class="top-actions">
+        <button class="btn" onclick={() => ((message = null), (error = null), (importing = true))}>
+          <Icon name="file-xls" />
+          Cargar desde Excel
+        </button>
+        <button class="btn btn-primary" onclick={() => openForm(null)}>
+          <Icon name="plus" />
+          Nuevo producto
+        </button>
+      </div>
     </header>
 
     <form class="search" onsubmit={submit}>
@@ -215,7 +239,7 @@
           No hay productos que se estén acabando{query.trim() ? ` con "${query.trim()}"` : ""}.
         {:else}
           {query.trim() ? `No hay productos con "${query.trim()}".` : "Todavía no hay productos."}<br />
-          <span class="label">Toca "Nuevo producto" para agregar uno.</span>
+          <span class="label">Toca "Nuevo producto" para agregar uno, o "Cargar desde Excel" para agregar muchos.</span>
         {/if}
       </p>
     {:else}
@@ -273,6 +297,13 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+  }
+  .top-actions {
+    display: flex;
+    gap: var(--space-3);
+  }
+  .top-actions .btn:not(.btn-primary) :global(.icon) {
+    color: var(--color-accent);
   }
   h1 {
     margin: 0;

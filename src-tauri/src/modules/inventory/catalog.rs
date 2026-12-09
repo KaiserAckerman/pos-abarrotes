@@ -9,7 +9,7 @@
 //! - El cambio de precio se confirma en la interfaz; las ventas pasadas no
 //!   cambian porque cada partida guarda su propio precio.
 
-use rusqlite::{params, Connection, OptionalExtension, Row, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
 use super::normalize;
@@ -180,7 +180,7 @@ struct Clean {
     quick_button: bool,
 }
 
-fn validate(tx: &Transaction, input: &ProductInput, editing: Option<i64>) -> AppResult<Clean> {
+fn validate(tx: &Connection, input: &ProductInput, editing: Option<i64>) -> AppResult<Clean> {
     let name = input.name.split_whitespace().collect::<Vec<_>>().join(" ");
     if name.is_empty() {
         return Err(user("Escribe el nombre del producto."));
@@ -250,7 +250,7 @@ fn validate(tx: &Transaction, input: &ProductInput, editing: Option<i64>) -> App
 
 /// Libera el código si lo tiene un producto ya quitado (desactivado), para
 /// poder usarlo en uno nuevo.
-fn free_barcode_from_inactive(tx: &Transaction, barcode: &Option<String>) -> AppResult<()> {
+fn free_barcode_from_inactive(tx: &Connection, barcode: &Option<String>) -> AppResult<()> {
     if let Some(code) = barcode {
         tx.execute("UPDATE products SET barcode = NULL WHERE barcode = ?1 AND active = 0", [code])?;
     }
@@ -260,12 +260,20 @@ fn free_barcode_from_inactive(tx: &Transaction, barcode: &Option<String>) -> App
 /// Alta de un producto. La existencia inicial queda como movimiento `initial`.
 pub fn create(conn: &mut Connection, input: &ProductInput) -> AppResult<ProductDetail> {
     let tx = conn.transaction()?;
-    let c = validate(&tx, input, None)?;
+    let id = create_in(&tx, input, "Alta del producto")?;
+    tx.commit()?;
+    get(conn, id)?.ok_or_else(|| user("No se encontró el producto recién guardado."))
+}
+
+/// Alta dentro de una transacción ya abierta (la usa también la carga desde
+/// Excel, `import`). `note` queda en el movimiento `initial`. Devuelve el id.
+pub(super) fn create_in(tx: &Connection, input: &ProductInput, note: &str) -> AppResult<i64> {
+    let c = validate(tx, input, None)?;
     let initial = if c.track_stock { input.initial_stock_milli.unwrap_or(0) } else { 0 };
     if !(0..=MAX_STOCK_MILLI).contains(&initial) {
         return Err(user("Revisa la existencia: debe ser de 0 a 99,999."));
     }
-    free_barcode_from_inactive(&tx, &c.barcode)?;
+    free_barcode_from_inactive(tx, &c.barcode)?;
     tx.execute(
         "INSERT INTO products (barcode, name, category_id, price_cents, cost_cents, unit, stock_milli,
                                min_stock_milli, track_stock, quick_button)
@@ -286,25 +294,31 @@ pub fn create(conn: &mut Connection, input: &ProductInput) -> AppResult<ProductD
     let id = tx.last_insert_rowid();
     if initial != 0 {
         tx.execute(
-            "INSERT INTO stock_movements (product_id, qty_milli, reason, note) VALUES (?1, ?2, 'initial', 'Alta del producto')",
-            params![id, initial],
+            "INSERT INTO stock_movements (product_id, qty_milli, reason, note) VALUES (?1, ?2, 'initial', ?3)",
+            params![id, initial, note],
         )?;
     }
-    tx.commit()?;
-    get(conn, id)?.ok_or_else(|| user("No se encontró el producto recién guardado."))
+    Ok(id)
 }
 
 /// Edición de un producto. No cambia la existencia: eso se hace con
 /// "Llegó mercancía" o "Corregir existencia" (`stock`, etapa 1.4).
 pub fn update(conn: &mut Connection, id: i64, input: &ProductInput) -> AppResult<ProductDetail> {
     let tx = conn.transaction()?;
+    update_in(&tx, id, input)?;
+    tx.commit()?;
+    get(conn, id)?.ok_or_else(|| user("No se encontró el producto recién guardado."))
+}
+
+/// Edición dentro de una transacción ya abierta (la usa también `import`).
+pub(super) fn update_in(tx: &Connection, id: i64, input: &ProductInput) -> AppResult<()> {
     let active: Option<bool> =
         tx.query_row("SELECT active FROM products WHERE id = ?1", [id], |r| r.get(0)).optional()?;
     if active != Some(true) {
         return Err(user("Ese producto ya no está en el catálogo."));
     }
-    let c = validate(&tx, input, Some(id))?;
-    free_barcode_from_inactive(&tx, &c.barcode)?;
+    let c = validate(tx, input, Some(id))?;
+    free_barcode_from_inactive(tx, &c.barcode)?;
     tx.execute(
         "UPDATE products SET barcode = ?1, name = ?2, category_id = ?3, price_cents = ?4, cost_cents = ?5,
                 unit = ?6, min_stock_milli = ?7, track_stock = ?8, quick_button = ?9,
@@ -323,8 +337,7 @@ pub fn update(conn: &mut Connection, id: i64, input: &ProductInput) -> AppResult
             id
         ],
     )?;
-    tx.commit()?;
-    get(conn, id)?.ok_or_else(|| user("No se encontró el producto recién guardado."))
+    Ok(())
 }
 
 /// "Quitar producto" (ya confirmado en la interfaz): se desactiva y se libera

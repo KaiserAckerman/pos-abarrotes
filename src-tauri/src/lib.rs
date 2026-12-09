@@ -61,6 +61,8 @@ pub fn run() {
             commands::catalog_create,
             commands::catalog_update,
             commands::catalog_deactivate,
+            commands::catalog_import_preview,
+            commands::catalog_import,
             commands::quick_products,
             commands::stock_receive,
             commands::stock_correct,

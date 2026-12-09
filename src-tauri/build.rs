@@ -22,6 +22,8 @@ fn main() {
             "catalog_create",
             "catalog_update",
             "catalog_deactivate",
+            "catalog_import_preview",
+            "catalog_import",
             "quick_products",
             "stock_receive",
             "stock_correct",

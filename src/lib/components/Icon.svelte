@@ -34,6 +34,7 @@
   import arrowCircleUp from "@phosphor-icons/core/assets/regular/arrow-circle-up.svg?raw";
   import lockSimple from "@phosphor-icons/core/assets/regular/lock-simple.svg?raw";
   import coins from "@phosphor-icons/core/assets/regular/coins.svg?raw";
+  import fileXls from "@phosphor-icons/core/assets/regular/file-xls.svg?raw";
 
   const icons = {
     "shopping-cart": shoppingCart,
@@ -69,6 +70,7 @@
     "arrow-circle-up": arrowCircleUp,
     "lock-simple": lockSimple,
     coins,
+    "file-xls": fileXls,
   } as const;
 
   export type IconName = keyof typeof icons;

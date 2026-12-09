@@ -35,3 +35,4 @@ Notas de cada versión en español sencillo.
 - Fondo de caja opcional: se puede poner solo para hoy o para todos los días.
 - Botones "Meter dinero" y "Sacar dinero" para anotar el efectivo que entra o sale de la caja sin ser venta (por ejemplo, pagarle a un proveedor). Si uno se anotó por error, se cancela y queda tachado.
 - La pestaña Caja muestra los últimos 10 cortes: cuánto debía haber, cuánto se contó y si cuadró.
+- Productos: botón "Cargar desde Excel" para dar de alta muchos productos de una vez desde un archivo de Excel o CSV. Antes de guardar se ve cuántos productos son nuevos, cuántos ya estaban (a esos solo se les actualiza el nombre y el precio) y qué renglones tienen algún problema y por qué. Antes de cargar se guarda un respaldo de la información.
