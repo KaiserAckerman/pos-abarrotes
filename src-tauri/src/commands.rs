@@ -16,6 +16,7 @@ use crate::modules::sales::{draft, CurrentSale, SaleView};
 use crate::modules::inventory::catalog::{self, Category, ProductDetail, ProductInput, ProductList};
 use crate::modules::inventory::import::{self, ImportSummary};
 use crate::modules::inventory::stock::{self, Movement};
+use crate::modules::backup::{self, BackupFile};
 use crate::modules::{inventory, settings};
 
 /// Venta en curso compartida con los comandos (vive en memoria y se copia a
@@ -251,12 +252,9 @@ pub fn catalog_import_preview(db: State<'_, Db>, file_name: String, bytes: Vec<u
 /// guarda los renglones buenos en una sola transacción.
 #[tauri::command]
 pub fn catalog_import(db: State<'_, Db>, file_name: String, bytes: Vec<u8>) -> AppResult<ImportSummary> {
-    let mut conn = lock(&db)?;
-    if let Some(dir) = db.path.parent() {
-        let file = db::backup_to(&conn, &dir.join("backups"), "antes-de-cargar-catalogo")?;
-        tracing::info!(?file, "respaldo antes de cargar el catálogo");
-    }
-    let summary = import::run(&mut conn, &file_name, &bytes, true)?;
+    let file = db::backup_to(&*lock(&db)?, &backup::local_dir(&db.path), "antes-de-cargar-catalogo")?;
+    tracing::info!(?file, "respaldo antes de cargar el catálogo");
+    let summary = import::run(&mut *lock(&db)?, &file_name, &bytes, true)?;
     tracing::info!(file = %file_name, new = summary.new_count, updated = summary.updated_count,
         problems = summary.problem_count, "catálogo cargado desde archivo");
     Ok(summary)
@@ -361,20 +359,119 @@ pub fn cash_close(
             "Hay una venta en curso en Vender. Termínala o cancélala antes de hacer el corte.".into(),
         ));
     }
-    let mut conn = lock(&db)?;
-    let closing = closing::close(&mut conn, counted_cash_cents, &note)?;
-    let backed_up = match db.path.parent() {
-        Some(dir) => match db::backup_to(&conn, &dir.join("backups"), "corte") {
-            Ok(file) => {
-                tracing::info!(?file, "respaldo al cerrar caja");
-                true
-            }
-            Err(e) => {
-                tracing::error!(error = ?e, "no se pudo respaldar al cerrar caja");
-                false
-            }
-        },
-        None => false,
+    let closing = closing::close(&mut *lock(&db)?, counted_cash_cents, &note)?;
+    // El corte ya quedó guardado. El respaldo (y su copia a la nube, que
+    // puede tardar) se hace después, sin detener la venta.
+    drop(current);
+    let backed_up = match backup::create(&db, "corte") {
+        Ok((file, copied)) => {
+            tracing::info!(?file, ?copied, "respaldo al cerrar caja");
+            true
+        }
+        Err(e) => {
+            tracing::error!(error = ?e, "no se pudo respaldar al cerrar caja");
+            false
+        }
     };
     Ok(CloseResult { closing, backed_up })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupOverview {
+    /// Carpeta de respaldos de esta PC.
+    pub local_dir: String,
+    /// Carpeta en la nube elegida (sin la subcarpeta), si hay.
+    pub sync_root: Option<String>,
+    /// Donde se copian: `<carpeta en la nube>/Respaldos POS`.
+    pub sync_dir: Option<String>,
+    /// `false` si hay carpeta en la nube pero ahorita no se encuentra
+    /// (Google Drive cerrado, disco desconectado).
+    pub sync_reachable: bool,
+    /// Respaldos de esta PC y de la nube, del más nuevo al más viejo.
+    pub backups: Vec<BackupFile>,
+    /// Carpetas en la nube encontradas en esta PC, para elegir con un botón.
+    pub suggestions: Vec<String>,
+    /// Cuántos respaldos diarios (y de corte) se guardan.
+    pub keep_daily: usize,
+}
+
+fn backup_overview_of(db: &Db) -> AppResult<BackupOverview> {
+    let policy = backup::policy(&*lock(db)?)?;
+    let local = backup::local_dir(&db.path);
+    let sync = policy.sync_dir();
+    let sync_reachable = policy.sync_root.as_ref().is_some_and(|r| r.is_dir());
+    Ok(BackupOverview {
+        local_dir: local.display().to_string(),
+        sync_root: policy.sync_root.as_ref().map(|p| p.display().to_string()),
+        sync_dir: sync.as_ref().map(|p| p.display().to_string()),
+        sync_reachable,
+        backups: backup::list(&local, sync.as_deref().filter(|_| sync_reachable)),
+        suggestions: backup::suggest_sync_roots(),
+        keep_daily: policy.keep_daily,
+    })
+}
+
+/// Sección Respaldos de Configuración.
+#[tauri::command]
+pub fn backup_overview(db: State<'_, Db>) -> AppResult<BackupOverview> {
+    backup_overview_of(&db)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupNowResult {
+    pub name: String,
+    /// `null` si no hay carpeta en la nube; `false` si no se pudo copiar.
+    pub copied: Option<bool>,
+    pub overview: BackupOverview,
+}
+
+/// "Hacer respaldo ahora".
+#[tauri::command]
+pub fn backup_now(db: State<'_, Db>) -> AppResult<BackupNowResult> {
+    let (file, copied) = backup::create(&db, "manual")?;
+    tracing::info!(?file, ?copied, "respaldo hecho a mano");
+    Ok(BackupNowResult {
+        name: file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
+        copied,
+        overview: backup_overview_of(&db)?,
+    })
+}
+
+/// Elige la carpeta en la nube (vacía: deja de copiar). Si se eligió una,
+/// copia ahí el respaldo más nuevo para que se vea que funciona.
+#[tauri::command]
+pub fn backup_set_sync_dir(db: State<'_, Db>, path: String) -> AppResult<BackupOverview> {
+    backup::set_sync_root(&*lock(&db)?, &path)?;
+    if !path.trim().is_empty() {
+        backup::daily_if_needed(&db)?;
+    }
+    backup_overview_of(&db)
+}
+
+/// "Restaurar este respaldo" (ya confirmado dos veces). No se puede con una
+/// venta en curso. Antes de reemplazar la información guarda un respaldo de
+/// cómo estaba, así que también se puede deshacer.
+#[tauri::command]
+pub fn backup_restore(db: State<'_, Db>, sale: State<'_, SaleState>, name: String) -> AppResult<Option<BackupFile>> {
+    // Orden de candados: primero la venta, luego la base.
+    let mut current = lock_sale(&sale)?;
+    if !current.is_empty() {
+        return Err(AppError::User(
+            "Hay una venta en curso en Vender. Termínala o cancélala antes de restaurar.".into(),
+        ));
+    }
+    let mut conn = lock(&db)?;
+    let policy = backup::policy(&conn)?;
+    let local = backup::local_dir(&db.path);
+    let sync = policy.sync_dir();
+    let source = backup::find(&name, &local, sync.as_deref())?;
+    let safety = backup::restore(&mut conn, &source, &local)?;
+    tracing::warn!(?source, ?safety, "se restauró un respaldo");
+    // La venta en curso pasa a ser la que traía el respaldo (normalmente ninguna).
+    *current = draft::load(&conn)?;
+    drop(conn);
+    drop(current);
+    Ok(backup::list(&local, sync.as_deref()).into_iter().find(|b| b.name == name))
 }

@@ -96,7 +96,7 @@ pos-abarrotes/
 | `scanner` | Escanear a PDF desde la multifuncional (WIA o NAPS2) |
 | `whatsapp` | Abrir WhatsApp Web en un webview e interceptar descargas hacia la bandeja de impresión |
 | `mercadopago` | Crear órdenes en la terminal, consultar su estado, cancelar, reembolsar |
-| `backup` | Respaldo diario, antes de actualizar y al cerrar caja; copia a la carpeta de Drive |
+| `backup` | Respaldo diario, al cerrar caja, antes de migrar o cargar el catálogo y a mano; copia a la carpeta de Google Drive, retención y restaurar (D30) |
 | `reports` | Consultas agregadas para los reportes |
 | `settings` | Configuración y feature flags |
 

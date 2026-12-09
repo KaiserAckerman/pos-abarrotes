@@ -19,7 +19,7 @@ tauri = { version = "2.13", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # SQLite compilado dentro del programa ("bundled"): no hay que instalar nada en la PC de la tienda.
-rusqlite = { version = "0.43", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled", "backup"] }
 # Migraciones: liviana, usa PRAGMA user_version en lugar de una tabla extra.
 rusqlite_migration = "2.9"
 thiserror = "2"

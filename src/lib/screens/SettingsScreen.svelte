@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
+  import BackupPanel from "../components/BackupPanel.svelte";
   import { loadDemoCatalog, removeDemoCatalog, type AppStatus } from "../api";
   import { formatCents } from "../utils/money";
 
@@ -58,6 +59,8 @@
       <dt class="label">Archivo de la base de datos</dt>
       <dd class="path">{status.dbPath}</dd>
     </dl>
+
+    <BackupPanel />
 
     <h2>Caja del día</h2>
     <p class="hint">

@@ -4,7 +4,7 @@
 
 **Última actualización:** 2026-12-09
 **Versión del código:** 0.1.0 (sin publicar)
-**Etapa actual:** Fase 1, etapa **1.7 · Respaldos automáticos** (siguiente por construir). La 1.6 (Carga desde Excel) está en revisión: falta que el dueño la pruebe en Windows. La 1.5 ya se probó y quedó bien.
+**Etapa actual:** Fase 1, etapa **1.8 · Actualizaciones** (siguiente por construir). La 1.7 (Respaldos automáticos) está en revisión: falta que el dueño la pruebe en Windows. La 1.6 ya se probó y quedó bien.
 
 ## Fases y etapas
 
@@ -13,7 +13,7 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 ### Fase 0 · Preparación (fuera del código, en la tienda)
 - [ ] Inscribir la PC de la tienda a las actualizaciones extendidas de Windows 10 (ESU), o confirmar que tiene Windows 11.
 - [ ] Instalar RustDesk como servicio, con acceso sin supervisión.
-- [ ] Carpeta de respaldos sincronizada con la nube.
+- [ ] Carpeta de respaldos sincronizada con la nube: instalar Google Drive para escritorio con la cuenta de la tienda y elegir su carpeta en Configuración → Respaldos (1.7).
 - [ ] Comprar el lector de código de barras.
 
 ### Fase 0.5 · Validación
@@ -30,7 +30,7 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 - [x] **1.4 Inventario.** Módulo `inventory/stock.rs`: "Llegó mercancía" (`purchase`) y "Corregir existencia" (se captura lo contado, Rust guarda la diferencia como `adjustment` con motivo), movimientos recientes en el formulario de producto y filtro "Se están acabando" en Productos. Módulo `sales/history.rs`: "Ventas de hoy" en Vender con detalle de cada venta y "Cancelar esta venta" con confirmación y motivo (regresa el inventario con `sale_cancel`, no borra nada, solo ventas de la caja abierta). La caja del día ya no cuenta las canceladas (D27). Migración 0004 (índice). (PR #7)
 - [x] **1.5 Corte de caja.** Pestaña **Caja** (módulo `sales/closing.rs`): cuánto debe haber (fondo + ventas en efectivo + dinero que se metió − dinero que se sacó), botón "Hacer corte de caja" en pasos (contar con teclado numérico, ver si cuadra, sobra o falta, nota opcional, confirmar), cierre de la caja en una transacción y respaldo de la base al cerrar. Fondo de caja (solo hoy o todos los días) y "Meter dinero" / "Sacar dinero" opcionales, con cancelación sin borrar. Cortes anteriores. Un corte hecho no se puede cambiar. Migración 0005 (D28). (PR #8)
 - [x] **1.6 Carga inicial.** Botón **Cargar desde Excel** en Productos (módulo `inventory/import.rs`): lee .xlsx/.xls/.ods con `calamine` y CSV con `csv` (coma o punto y coma, UTF-8 o Windows-1252). Columnas por nombre: Nombre y Precio obligatorias; Código, Categoría, Costo, Existencia, Unidad y Mínimo opcionales. Primero revisa sin guardar (nuevos, ya estaban, renglones con problemas y por qué, primeros productos leídos); al confirmar respalda la base y carga los buenos en una transacción. Los que ya estaban se actualizan sin tocar su existencia; las categorías nuevas se crean. Archivos de ejemplo en `docs/ejemplos/` (D29). (PR #9)
-- [~] **1.7 Respaldos automáticos.** Ya hay respaldo antes de migrar (1.0) y al cerrar caja (1.5). Falta: respaldo diario, copia a la carpeta sincronizada, borrar los respaldos viejos (retención) y restaurar desde Configuración (confirmación doble).
+- [x] **1.7 Respaldos automáticos.** Módulo `backup`: respaldo diario (al abrir y cada media hora si sigue abierto), nombres con fecha y hora de la PC, copia a la carpeta de Google Drive que se elige en Configuración (subcarpeta `Respaldos POS`), retención (30 diarios y 30 de corte más el último de cada mes; 10 de los demás) en las dos carpetas, "Hacer respaldo ahora" y "Restaurar" con confirmación doble (respaldo `antes-de-restaurar` primero, migra respaldos viejos, se deshace si falla). Sin migración nueva: los ajustes van en `settings` (D30). (PR #10)
 - [ ] **1.8 Actualizaciones.** `tauri-plugin-updater` firmado, GitHub Actions que publica el instalador al crear una etiqueta `vX.Y.Z`, botón "Buscar actualizaciones" (nunca con una venta abierta).
 - [ ] **1.9 Puesta en marcha.** Prueba con los usuarios, instalador en la PC de la tienda, carga del catálogo real (fuera del repo), **quitar los productos de prueba** desde Configuración. Versión 1.0.0.
 
@@ -54,14 +54,14 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 
 ## Siguientes pasos
 
-1. **Probar la 1.6 en Windows** con los archivos de `docs/ejemplos/` (lista de pruebas en el PR #9): cargar `catalogo-de-prueba.xlsx` (45 nuevos, 2 categorías nuevas), luego `catalogo-con-errores.xlsx` (7 renglones con problemas, 3 se cargan) y luego `catalogo-de-prueba.csv` (12 "ya estaban"). Lo que salga se corrige antes de seguir.
-2. **Respaldos automáticos (1.7):** respaldo diario, copia a la carpeta sincronizada con la nube, borrar los respaldos viejos (hoy se acumulan en `backups/` los del corte y los de antes de cargar el catálogo) y restaurar desde Configuración con confirmación doble.
-3. **Preguntar al dueño cómo hace hoy el corte** (fondo, si saca dinero durante el día y qué anota). El programa ya lo permite todo como opcional (D28); con la respuesta se ajustan textos, el fondo de cada día y las sugerencias de "Sacar dinero" (hoy: "Pago a proveedor", "Gasto de la tienda", "Retiro de dinero"; en "Meter dinero": "Cambio para la caja"). Si no deja fondo ni saca dinero, se pueden esconder esos botones.
+1. **Probar la 1.7 en Windows** (lista de pruebas en el PR #10): al abrir debe aparecer en Configuración → Respaldos "Último respaldo: hoy" (Respaldo del día); "Hacer respaldo ahora"; elegir una carpeta en la nube (si no hay Google Drive, cualquier carpeta, por ejemplo una en Documentos, sirve para probar) y ver que aparece `Respaldos POS` con el respaldo; hacer una venta de prueba, restaurar el respaldo de antes y ver que la venta ya no está; luego restaurar el "Antes de restaurar otro respaldo" y ver que regresa.
+2. **Actualizaciones (1.8):** `tauri-plugin-updater` firmado, GitHub Actions que publica el instalador al crear una etiqueta `vX.Y.Z`, botón "Buscar actualizaciones" (nunca con una venta abierta). Antes de instalar, respaldo con `backup::create(db, "antes-de-actualizar")` (habría que agregar ese motivo a los textos de `BackupPanel.svelte`).
+3. **Preguntar al dueño cómo hace hoy el corte** (fondo, si saca dinero durante el día y qué anota). El programa ya lo permite todo como opcional (D28); con la respuesta se ajustan textos, el fondo de cada día y las sugerencias de "Sacar dinero". Si no deja fondo ni saca dinero, se pueden esconder esos botones.
 4. **Preparar el catálogo real** en Excel con la hoja de `docs/ejemplos/catalogo-de-prueba.xlsx` como plantilla (fuera del repo, D19). Se carga en la tienda en la 1.9.
-5. **Poner precio a los servicios** (Copia, Impresión, Escaneo) desde Productos cuando el dueño diga sus precios. Hoy dicen "Sin precio" y con total $0 no se puede cobrar. También se pueden poner desde el Excel (renglón con el mismo nombre y unidad "servicio").
+5. **Poner precio a los servicios** (Copia, Impresión, Escaneo) desde Productos cuando el dueño diga sus precios. Hoy dicen "Sin precio" y con total $0 no se puede cobrar.
 6. **Productos por kilo:** hoy `+ / −` suma o resta 1 kg. Hace falta capturar el peso con el teclado numérico; ya existe `components/MoneyPad.svelte` como base (para kilos haría falta una variante con 3 decimales).
-7. En paralelo, fuera del código: prueba de tareas con la maqueta y la decisión de tú o usted (los textos nuevos están en tú).
-8. Pendientes menores: el corte no imprime nada (no hay impresora de tickets, D12). Ver cortes de más de 10 días atrás queda para Reportes (fase 4). La carga desde Excel no tiene botón para "descargar plantilla" (haría falta el plugin de diálogos de Tauri); por ahora la plantilla es el archivo de ejemplo.
+7. En paralelo, fuera del código: prueba de tareas con la maqueta, la decisión de tú o usted (los textos nuevos están en tú) y, en la tienda, instalar Google Drive para escritorio (fase 0).
+8. Pendientes menores: el corte no imprime nada (no hay impresora de tickets, D12). Ver cortes de más de 10 días atrás queda para Reportes (fase 4). La carga desde Excel no tiene botón para "descargar plantilla" y la carpeta en la nube se escribe o se elige de las sugerencias (no hay selector de carpetas: haría falta el plugin de diálogos de Tauri). Restaurar no muestra cuántas ventas o productos trae el respaldo antes de confirmar.
 
 Notas técnicas para quien siga:
 - Todo comando que cambie la venta en curso pasa por `update_sale()` en `commands.rs`: cambia una copia, la guarda en `draft_sale_lines` y solo entonces la da por hecha. Orden de candados: primero la venta, luego la base.
@@ -70,6 +70,7 @@ Notas técnicas para quien siga:
 - Caja y corte (D28): el esperado lo calcula `closing::totals()` y se guarda al cerrar en `expected_cash_cents`; los cortes viejos muestran lo guardado, no lo recalculado. La migración 0005 tiene triggers que impiden cambiar o borrar una caja cerrada. `cash_close` en `commands.rs` revisa que no haya venta en curso (candado de la venta primero) y hace el respaldo después del commit. El fondo de cada caja nueva sale de `settings.cash.default_float_cents` (en `ensure_open_session`).
 - El teclado numérico de dinero está en `components/MoneyPad.svelte` (lo usan Caja y el corte). `CashDialog.svelte` todavía tiene su propia copia; se puede pasar a `MoneyPad` cuando se toque.
 - Carga desde Excel (D29): `import::run(conn, nombre, bytes, commit)` hace todo dentro de una transacción; con `commit = false` se deshace al final (vista previa exacta). Reusa `catalog::create_in` / `update_in` (las mismas validaciones del alta a mano) dentro de un savepoint por renglón. El archivo viaja como arreglo de bytes por `invoke` (tope 5 MB); se elige con `<input type="file">`, sin plugin de diálogos.
+- Respaldos (D30): todo respaldo nuevo pasa por `db::backup_to` (nombre con fecha) y, si debe copiarse a la nube, por `backup::create(db, motivo)`, que suelta el candado de la base antes de copiar. `backup::after_backup` copia y aplica la retención. El hilo del respaldo diario se arranca en `lib.rs`. Restaurar usa `Connection::restore` (feature `backup` de `rusqlite`) sobre la misma conexión, así que no hay que cerrar ni reemplazar `pos.db`; después la interfaz hace `location.reload()`. La carpeta en la nube elegida se conserva al restaurar.
 - Los productos nunca se borran desde Productos: `catalog::deactivate` pone `active = 0` y `barcode = NULL` (D26). Los estilos de diálogo de confirmación (`.overlay`, `.dialog`, `.btn-danger-filled`) están en `app.css`.
 
 ## Preguntas abiertas que frenan etapas
@@ -96,3 +97,4 @@ La lista completa de preguntas está en `07-decisiones-y-pendientes.md`.
 | 2026-12-09 | #7 | Etapa 1.4: inventario (llegó mercancía, corregir existencia con motivo, movimientos recientes, "Se están acabando") y "Ventas de hoy" con cancelación de ventas cobradas que regresa el inventario sin borrar nada (D27). |
 | 2026-12-09 | #8 | Etapa 1.5: pestaña Caja con corte de caja (debe haber, contado, diferencia y confirmación), fondo y entradas/salidas de efectivo opcionales, cortes anteriores y respaldo al cerrar caja (D28). |
 | 2026-12-09 | #9 | Etapa 1.6: "Cargar desde Excel" en Productos (Excel o CSV, revisión antes de guardar, actualiza los que ya estaban sin tocar su existencia, respaldo antes de cargar) y archivos de ejemplo en `docs/ejemplos/` (D29). |
+| 2026-12-09 | #10 | Etapa 1.7: respaldos automáticos (diario, copia a la carpeta de Google Drive, retención de 30 días más uno por mes) y "Restaurar" desde Configuración con confirmación doble (D30). |

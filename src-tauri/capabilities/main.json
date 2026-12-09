@@ -38,6 +38,10 @@
     "allow-cash-set-opening",
     "allow-cash-add-movement",
     "allow-cash-cancel-movement",
-    "allow-cash-close"
+    "allow-cash-close",
+    "allow-backup-overview",
+    "allow-backup-now",
+    "allow-backup-set-sync-dir",
+    "allow-backup-restore"
   ]
 }

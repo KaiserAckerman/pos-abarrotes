@@ -59,8 +59,11 @@
 
 ## Respaldos
 
-- **Cuándo:** diario (al abrir el programa, si no hay respaldo del día), al cerrar caja y antes de cada actualización o migración. Ya están el de antes de migrar (1.0) y el de al cerrar caja (1.5, `backups/pos-corte-*.db`); falta el diario, la copia a la carpeta sincronizada y la retención.
-- **Cómo:** `VACUUM INTO` o la API de backup de SQLite hacia un archivo con fecha.
-- **Dónde:** carpeta local de respaldos y una carpeta sincronizada por Google Drive para escritorio, así la copia sube a la nube sin programar OAuth.
-- **Retención:** últimos 30 diarios más uno mensual (configurable).
-- Botón en Configuración: "Hacer respaldo ahora" y "Restaurar respaldo" (con confirmación doble).
+Hecho en la etapa 1.7 (D30), módulo `backup`.
+
+- **Cuándo:** diario (al abrir el programa si no hay respaldo del día, y cada media hora mientras siga abierto por si cambia el día), al cerrar caja, antes de migrar, antes de cargar el catálogo desde Excel, antes de restaurar y cuando se toca "Hacer respaldo ahora".
+- **Cómo:** `VACUUM INTO` hacia `backups/pos-<motivo>-AAAA-MM-DD-HHMMSS.db` (hora de la PC).
+- **Dónde:** carpeta local `backups/` junto a la base y, si se eligió en Configuración, una copia en `<carpeta de Google Drive>\Respaldos POS`. Google Drive para escritorio la sube a la nube sin que el programa use OAuth ni internet. Configuración sugiere las carpetas de Google Drive ("Mi unidad" en cualquier letra) u OneDrive que encuentre.
+- **Retención:** últimos 30 diarios y 30 de corte, más el último de cada mes (`settings.backup.keep_daily`); de los demás motivos, los últimos 10. Se aplica en las dos carpetas.
+- **Configuración → Respaldos:** último respaldo, aviso si no hay carpeta en la nube o si no se encuentra, "Hacer respaldo ahora", "Elegir carpeta en la nube" y la lista de respaldos (de esta PC y de la nube) con "Restaurar" y confirmación doble.
+- **Si la PC se descompone:** se instala el programa en otra PC, se elige la misma carpeta de Google Drive en Configuración y se restaura el respaldo más nuevo de la lista (aparece como "Solo en la nube").
