@@ -10,8 +10,10 @@ use tauri::State;
 use crate::db::{self, Db};
 use crate::error::{AppError, AppResult};
 use crate::modules::sales::checkout::{self, DaySummary, Receipt};
+use crate::modules::sales::history::{self, SaleDetail, SaleSummary};
 use crate::modules::sales::{draft, CurrentSale, SaleView};
 use crate::modules::inventory::catalog::{self, Category, ProductDetail, ProductInput, ProductList};
+use crate::modules::inventory::stock::{self, Movement};
 use crate::modules::{inventory, settings};
 
 /// Venta en curso compartida con los comandos (vive en memoria y se copia a
@@ -195,8 +197,8 @@ pub fn remove_demo_catalog(db: State<'_, Db>, sale: State<'_, SaleState>) -> App
 
 /// Productos: lista (todos o los que coinciden con lo escrito).
 #[tauri::command]
-pub fn catalog_list(db: State<'_, Db>, query: String) -> AppResult<ProductList> {
-    catalog::list(&*lock(&db)?, &query, CATALOG_LIMIT)
+pub fn catalog_list(db: State<'_, Db>, query: String, only_low: bool) -> AppResult<ProductList> {
+    catalog::list(&*lock(&db)?, &query, only_low, CATALOG_LIMIT)
 }
 
 /// Productos: busca por código exacto (lector en la pantalla Productos).
@@ -239,4 +241,41 @@ pub fn catalog_deactivate(db: State<'_, Db>, id: i64) -> AppResult<()> {
 #[tauri::command]
 pub fn quick_products(db: State<'_, Db>) -> AppResult<Vec<ProductDetail>> {
     catalog::quick_products(&*lock(&db)?)
+}
+
+/// "Llegó mercancía": suma lo que llegó a la existencia.
+#[tauri::command]
+pub fn stock_receive(db: State<'_, Db>, product_id: i64, qty_milli: i64) -> AppResult<ProductDetail> {
+    stock::receive(&mut *lock(&db)?, product_id, qty_milli)
+}
+
+/// "Corregir existencia" (ya confirmado): deja la existencia en lo contado.
+#[tauri::command]
+pub fn stock_correct(db: State<'_, Db>, product_id: i64, counted_milli: i64, reason: String) -> AppResult<ProductDetail> {
+    stock::correct(&mut *lock(&db)?, product_id, counted_milli, &reason)
+}
+
+/// Últimos movimientos de inventario de un producto.
+#[tauri::command]
+pub fn stock_history(db: State<'_, Db>, product_id: i64) -> AppResult<Vec<Movement>> {
+    stock::history(&*lock(&db)?, product_id, stock::HISTORY_LIMIT)
+}
+
+/// "Ventas de hoy": las ventas cobradas de la caja abierta.
+#[tauri::command]
+pub fn sales_today(db: State<'_, Db>) -> AppResult<Vec<SaleSummary>> {
+    history::today(&*lock(&db)?)
+}
+
+/// Una venta cobrada con sus productos.
+#[tauri::command]
+pub fn sale_detail(db: State<'_, Db>, sale_id: i64) -> AppResult<SaleDetail> {
+    history::detail(&*lock(&db)?, sale_id)
+}
+
+/// Cancela una venta ya cobrada (confirmado en la interfaz). No borra nada:
+/// la marca como cancelada y regresa su inventario.
+#[tauri::command]
+pub fn sale_cancel_completed(db: State<'_, Db>, sale_id: i64, reason: String) -> AppResult<SaleDetail> {
+    history::cancel(&mut *lock(&db)?, sale_id, &reason)
 }

@@ -23,3 +23,9 @@ Notas de cada versión en español sencillo.
 - Cambiar el precio de un producto pide confirmar, mostrando el precio de antes y el nuevo. Las ventas pasadas no cambian.
 - "Quitar producto" pide confirmar; el producto deja de aparecer, pero las ventas pasadas lo siguen mostrando.
 - Botones rápidos en Vender para productos sin código (por ejemplo copias o dulces sueltos). Se eligen en Productos con "Mostrar como botón rápido en Vender".
+- Inventario: al editar un producto aparecen los botones "Llegó mercancía" (para sumar lo que llegó) y "Corregir existencia" (para dejarla en lo que se contó, eligiendo el motivo). Antes de guardar se ve cuánto había y cuánto quedará.
+- El formulario de producto muestra los movimientos recientes: ventas, ventas canceladas, mercancía que llegó y correcciones.
+- En Productos, el botón "Se están acabando" muestra solo los productos que llegaron al mínimo que se puso para avisar.
+- En Vender, el botón "Ventas de hoy" muestra las ventas de la caja del día con sus productos, lo que pagaron y el cambio.
+- "Cancelar esta venta" en una venta ya cobrada: pide confirmar y el motivo, regresa los productos al inventario y la venta deja de contar en la caja del día. La venta no se borra: queda marcada como cancelada.
+- Configuración muestra cuántas ventas se cancelaron en la caja del día.

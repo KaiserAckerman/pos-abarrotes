@@ -9,11 +9,13 @@
 //!   cambio para recuperarla si se va la luz (D24).
 //! - `checkout`: caja del día (D25) y cobro en efectivo, que guarda la venta
 //!   completa en una sola transacción.
+//! - `history`: ventas cobradas de la caja del día y su cancelación (1.4).
 //!
 //! Dinero en centavos (`i64`) y cantidades en milésimas (`qty_milli`).
 
 pub mod checkout;
 pub mod draft;
+pub mod history;
 
 use serde::Serialize;
 

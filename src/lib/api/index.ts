@@ -22,6 +22,8 @@ export interface DaySummary {
   saleCount: number;
   totalCents: number;
   cashCents: number;
+  /** Ventas cobradas que luego se cancelaron (no suman). */
+  cancelledCount: number;
 }
 
 export interface Product {
@@ -168,10 +170,13 @@ export interface ProductList {
   products: ProductDetail[];
   /** Cuántos coinciden en total (la lista se corta en 100). */
   total: number;
+  /** Cuántos de todo el catálogo están en su mínimo o abajo. */
+  lowCount: number;
 }
 
-export function catalogList(query: string): Promise<ProductList> {
-  return invoke<ProductList>("catalog_list", { query });
+/** Con `onlyLow`, solo los que se están acabando. */
+export function catalogList(query: string, onlyLow = false): Promise<ProductList> {
+  return invoke<ProductList>("catalog_list", { query, onlyLow });
 }
 
 export function catalogFindBarcode(barcode: string): Promise<ProductDetail | null> {
@@ -196,4 +201,77 @@ export function catalogDeactivate(id: number): Promise<void> {
 
 export function getQuickProducts(): Promise<ProductDetail[]> {
   return invoke<ProductDetail[]>("quick_products");
+}
+
+// ---- Inventario (etapa 1.4) ----
+
+/** Un movimiento de inventario de un producto. */
+export interface Movement {
+  id: number;
+  /** ISO 8601 UTC. */
+  createdAt: string;
+  qtyMilli: number;
+  reason: "sale" | "sale_cancel" | "purchase" | "adjustment" | "initial";
+  note: string | null;
+  folio: string | null;
+}
+
+/** "Llegó mercancía": suma a la existencia. */
+export function stockReceive(productId: number, qtyMilli: number): Promise<ProductDetail> {
+  return invoke<ProductDetail>("stock_receive", { productId, qtyMilli });
+}
+
+/** "Corregir existencia": la deja en lo que se contó, con motivo. */
+export function stockCorrect(productId: number, countedMilli: number, reason: string): Promise<ProductDetail> {
+  return invoke<ProductDetail>("stock_correct", { productId, countedMilli, reason });
+}
+
+export function stockHistory(productId: number): Promise<Movement[]> {
+  return invoke<Movement[]>("stock_history", { productId });
+}
+
+/** Un renglón de "Ventas de hoy". */
+export interface SaleSummary {
+  id: number;
+  folio: string;
+  status: "completed" | "cancelled";
+  totalCents: number;
+  itemCountMilli: number;
+  completedAt: string | null;
+}
+
+export interface SaleItemView {
+  name: string;
+  unit: Product["unit"];
+  unitPriceCents: number;
+  qtyMilli: number;
+  lineTotalCents: number;
+}
+
+export interface SaleDetail {
+  id: number;
+  folio: string;
+  status: "completed" | "cancelled";
+  totalCents: number;
+  completedAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+  cashReceivedCents: number | null;
+  changeCents: number | null;
+  /** Solo las ventas de la caja abierta (antes del corte) se pueden cancelar. */
+  inOpenSession: boolean;
+  items: SaleItemView[];
+}
+
+export function salesToday(): Promise<SaleSummary[]> {
+  return invoke<SaleSummary[]>("sales_today");
+}
+
+export function saleDetail(saleId: number): Promise<SaleDetail> {
+  return invoke<SaleDetail>("sale_detail", { saleId });
+}
+
+/** Cancela una venta ya cobrada: no borra nada y regresa el inventario. */
+export function saleCancelCompleted(saleId: number, reason: string): Promise<SaleDetail> {
+  return invoke<SaleDetail>("sale_cancel_completed", { saleId, reason });
 }

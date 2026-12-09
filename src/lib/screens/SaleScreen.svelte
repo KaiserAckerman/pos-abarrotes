@@ -5,6 +5,7 @@
   import { onMount, tick } from "svelte";
   import Icon from "../components/Icon.svelte";
   import CashDialog from "../components/CashDialog.svelte";
+  import TodaySales from "../components/TodaySales.svelte";
   import {
     getCurrentSale,
     getQuickProducts,
@@ -46,7 +47,7 @@
     recovered: false,
   };
 
-  let input: HTMLInputElement;
+  let input = $state<HTMLInputElement>();
   let list = $state<HTMLElement>();
   let code = $state("");
   let sale = $state<SaleView>(emptySale);
@@ -62,7 +63,9 @@
   /** Diálogos: cobro en efectivo y confirmar cancelación. */
   let paying = $state(false);
   let confirmingCancel = $state(false);
-  let dialogOpen = $derived(paying || confirmingCancel);
+  /** "Ventas de hoy" abierto (etapa 1.4): el escaneo no agrega nada mientras. */
+  let showingSales = $state(false);
+  let dialogOpen = $derived(paying || confirmingCancel || showingSales);
   /** Última venta terminada (su cambio se queda a la vista hasta la siguiente). */
   let lastReceipt = $state<Receipt | null>(null);
   /** Aviso grande de "Venta terminada" durante un momento. */
@@ -167,14 +170,14 @@
     clearInput();
     await run(() => saleAddProduct(product.id));
     if (!notice) sound.ok();
-    input.focus();
+    input?.focus();
   }
 
   async function addFromSearch(product: Product) {
     clearInput();
     await run(() => saleAddProduct(product.id));
     if (!notice) sound.ok();
-    input.focus();
+    input?.focus();
   }
 
   function openCash() {
@@ -203,6 +206,18 @@
     onSaleDone?.();
   }
 
+  function openSales() {
+    clearInput();
+    notice = null;
+    showingSales = true;
+  }
+
+  async function closeSales() {
+    showingSales = false;
+    await tick();
+    input?.focus();
+  }
+
   async function cancelSale() {
     await run(saleCancel);
     removedName = null;
@@ -222,7 +237,7 @@
   }
 
   onMount(async () => {
-    input.focus();
+    input?.focus();
     // La venta vive en Rust (y en la base): al regresar a esta pestaña o al
     // abrir el programa después de un apagón sigue igual.
     await run(getCurrentSale);
@@ -234,6 +249,9 @@
   });
 </script>
 
+{#if showingSales}
+  <TodaySales onClose={closeSales} onChanged={onSaleDone} />
+{:else}
 <div class="sale">
   <section class="card items">
     <form class="scan" onsubmit={submit}>
@@ -361,6 +379,10 @@
   </section>
 
   <aside class="card pay">
+    <button class="btn history" onclick={openSales}>
+      <Icon name="receipt" />
+      Ventas de hoy
+    </button>
     {#if sale.lines.length === 0 && lastReceipt}
       <span class="label">Cambio de la venta anterior</span>
       <span class="total last-change">{formatCents(lastReceipt.changeCents)}</span>
@@ -389,6 +411,7 @@
     </div>
   </aside>
 </div>
+{/if}
 
 {#if paying}
   <CashDialog totalCents={sale.totalCents} onClose={closeDialogs} onPaid={paid} />
@@ -722,6 +745,14 @@
   }
   .last-change {
     color: var(--color-primary-ink);
+  }
+  .pay .history {
+    min-height: var(--control-min-height);
+    align-self: flex-end;
+    margin-bottom: var(--space-2);
+  }
+  .pay .history :global(.icon) {
+    color: var(--color-accent);
   }
   .pay-actions .cancel {
     min-height: var(--control-min-height);

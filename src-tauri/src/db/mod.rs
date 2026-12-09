@@ -20,6 +20,7 @@ const MIGRATION_FILES: &[&str] = &[
     include_str!("../../migrations/0001_initial.sql"),
     include_str!("../../migrations/0002_seed.sql"),
     include_str!("../../migrations/0003_draft_sale.sql"),
+    include_str!("../../migrations/0004_stock_movements_by_sale.sql"),
 ];
 
 static MIGRATIONS: LazyLock<Migrations<'static>> =

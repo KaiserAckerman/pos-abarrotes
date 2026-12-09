@@ -2,6 +2,7 @@
 
 pub mod catalog;
 pub mod demo;
+pub mod stock;
 
 use rusqlite::{Connection, OptionalExtension, Row};
 use serde::Serialize;

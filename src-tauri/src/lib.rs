@@ -62,6 +62,12 @@ pub fn run() {
             commands::catalog_update,
             commands::catalog_deactivate,
             commands::quick_products,
+            commands::stock_receive,
+            commands::stock_correct,
+            commands::stock_history,
+            commands::sales_today,
+            commands::sale_detail,
+            commands::sale_cancel_completed,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar el programa");

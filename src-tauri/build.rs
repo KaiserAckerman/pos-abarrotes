@@ -23,6 +23,12 @@ fn main() {
             "catalog_update",
             "catalog_deactivate",
             "quick_products",
+            "stock_receive",
+            "stock_correct",
+            "stock_history",
+            "sales_today",
+            "sale_detail",
+            "sale_cancel_completed",
         ]),
     ))
     .expect("no se pudo preparar la compilación de Tauri");

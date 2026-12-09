@@ -49,8 +49,10 @@ Bitácora de todo cambio de inventario. `products.stock_milli` es la suma de est
 | qty_milli | INTEGER | Positivo = entrada, negativo = salida |
 | reason | TEXT | `sale` \| `sale_cancel` \| `purchase` \| `adjustment` \| `initial` |
 | ref_sale_id | INTEGER NULL | |
-| note | TEXT NULL | |
+| note | TEXT NULL | Motivo de la corrección (`adjustment`) o de la cancelación (`sale_cancel`) |
 | created_at | TEXT | |
+
+Movimientos de la etapa 1.4 (D27): "Llegó mercancía" escribe `purchase` (positivo); "Corregir existencia" escribe `adjustment` con la diferencia entre lo contado y lo que había; cancelar una venta cobrada escribe un `sale_cancel` por cada `sale` de esa venta, con la cantidad contraria. Nunca se borran ni se editan.
 
 ### `cash_sessions` (caja del día / corte de caja)
 Un corte por día (D25). Solo puede haber una abierta (`closed_at` vacío): la primera venta la abre sola y el corte (etapa 1.5) la cierra.
@@ -72,7 +74,7 @@ Un corte por día (D25). Solo puede haber una abierta (`closed_at` vacío): la p
 | status | TEXT | `open` \| `completed` \| `cancelled` |
 | subtotal_cents / total_cents | INTEGER | |
 | created_at / completed_at / cancelled_at | TEXT | |
-| cancel_reason | TEXT NULL | |
+| cancel_reason | TEXT NULL | Motivo elegido al cancelar una venta cobrada (D27) |
 | customer_id | INTEGER NULL | Reservado para fiado |
 
 ### `sale_items`
@@ -157,5 +159,5 @@ Clave-valor para configuración y feature flags.
 - `products(barcode)` único.
 - `sales(created_at)`, `sales(status)`.
 - `sale_items(sale_id)`, `sale_items(product_id)`.
-- `stock_movements(product_id, created_at)`.
+- `stock_movements(product_id, created_at)` y `stock_movements(ref_sale_id)` (para cancelar ventas, migración 0004).
 - `print_jobs(status, received_at)`.
