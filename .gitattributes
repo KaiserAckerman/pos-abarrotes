@@ -1,0 +1,11 @@
+# Saltos de línea siempre LF en el repositorio y en la copia local, también en
+# Windows. Así los archivos que reescriben las herramientas (Tauri, cargo, npm)
+# no aparecen como modificados y no bloquean `git pull`.
+* text=auto eol=lf
+
+# Archivos binarios: no se tocan.
+*.png binary
+*.ico binary
+*.icns binary
+*.woff binary
+*.woff2 binary
