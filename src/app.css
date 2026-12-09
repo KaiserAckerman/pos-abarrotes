@@ -87,3 +87,47 @@ button {
   font-size: var(--text-label);
   color: var(--color-muted-foreground);
 }
+
+/* Diálogo de confirmación (Vender, Productos) */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  padding: var(--space-3);
+  background: rgba(0, 0, 0, 0.4);
+}
+.dialog {
+  width: min(700px, 100%);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-card);
+  background: var(--color-card);
+  box-shadow: var(--shadow-dialog);
+}
+.dialog h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin: 0;
+  font-size: 28px;
+  font-weight: var(--weight-semibold);
+}
+.dialog h2 .icon {
+  color: var(--color-destructive);
+}
+.dialog-actions {
+  display: flex;
+  gap: var(--space-3);
+}
+.dialog-actions .btn {
+  flex: 1;
+}
+.btn-danger-filled {
+  background: var(--color-destructive);
+  border-color: var(--color-destructive);
+  color: var(--color-on-destructive);
+}
+.btn-danger-filled:hover {
+  background: #a52314;
+}

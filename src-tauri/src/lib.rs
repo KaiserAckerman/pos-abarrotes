@@ -55,6 +55,13 @@ pub fn run() {
             commands::search_products,
             commands::load_demo_catalog,
             commands::remove_demo_catalog,
+            commands::catalog_list,
+            commands::catalog_find_barcode,
+            commands::catalog_categories,
+            commands::catalog_create,
+            commands::catalog_update,
+            commands::catalog_deactivate,
+            commands::quick_products,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar el programa");

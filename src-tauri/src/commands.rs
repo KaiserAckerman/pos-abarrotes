@@ -11,6 +11,7 @@ use crate::db::{self, Db};
 use crate::error::{AppError, AppResult};
 use crate::modules::sales::checkout::{self, DaySummary, Receipt};
 use crate::modules::sales::{draft, CurrentSale, SaleView};
+use crate::modules::inventory::catalog::{self, Category, ProductDetail, ProductInput, ProductList};
 use crate::modules::{inventory, settings};
 
 /// Venta en curso compartida con los comandos (vive en memoria y se copia a
@@ -20,6 +21,9 @@ pub struct SaleState(pub Mutex<CurrentSale>);
 
 /// Cuántos resultados muestra la búsqueda por nombre.
 const SEARCH_LIMIT: usize = 8;
+
+/// Cuántos productos muestra la lista de la pantalla Productos.
+const CATALOG_LIMIT: usize = 100;
 
 fn lock(db: &Db) -> AppResult<MutexGuard<'_, rusqlite::Connection>> {
     db.conn
@@ -187,4 +191,52 @@ pub fn remove_demo_catalog(db: State<'_, Db>, sale: State<'_, SaleState>) -> App
         ));
     }
     inventory::demo::remove(&mut *lock(&db)?)
+}
+
+/// Productos: lista (todos o los que coinciden con lo escrito).
+#[tauri::command]
+pub fn catalog_list(db: State<'_, Db>, query: String) -> AppResult<ProductList> {
+    catalog::list(&*lock(&db)?, &query, CATALOG_LIMIT)
+}
+
+/// Productos: busca por código exacto (lector en la pantalla Productos).
+/// Si no existe, la interfaz abre el alta con ese código ("Alta rápida").
+#[tauri::command]
+pub fn catalog_find_barcode(db: State<'_, Db>, barcode: String) -> AppResult<Option<ProductDetail>> {
+    let conn = lock(&db)?;
+    match inventory::find_by_barcode(&conn, &barcode)? {
+        Some(p) => catalog::get(&conn, p.id),
+        None => Ok(None),
+    }
+}
+
+/// Categorías para el formulario de producto.
+#[tauri::command]
+pub fn catalog_categories(db: State<'_, Db>) -> AppResult<Vec<Category>> {
+    catalog::categories(&*lock(&db)?)
+}
+
+/// Alta de un producto.
+#[tauri::command]
+pub fn catalog_create(db: State<'_, Db>, product: ProductInput) -> AppResult<ProductDetail> {
+    catalog::create(&mut *lock(&db)?, &product)
+}
+
+/// Edición de un producto (el cambio de precio ya se confirmó en la interfaz).
+#[tauri::command]
+pub fn catalog_update(db: State<'_, Db>, id: i64, product: ProductInput) -> AppResult<ProductDetail> {
+    catalog::update(&mut *lock(&db)?, id, &product)
+}
+
+/// "Quitar producto" (ya confirmado): se desactiva, no se borra. Si está en
+/// la venta en curso, se puede seguir cobrando con el precio que ya tenía.
+#[tauri::command]
+pub fn catalog_deactivate(db: State<'_, Db>, id: i64) -> AppResult<()> {
+    catalog::deactivate(&*lock(&db)?, id)
+}
+
+/// Botones rápidos de la pantalla Vender.
+#[tauri::command]
+pub fn quick_products(db: State<'_, Db>) -> AppResult<Vec<ProductDetail>> {
+    catalog::quick_products(&*lock(&db)?)
 }

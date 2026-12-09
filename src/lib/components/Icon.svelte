@@ -24,6 +24,8 @@
   import check from "@phosphor-icons/core/assets/regular/check.svg?raw";
   import info from "@phosphor-icons/core/assets/regular/info.svg?raw";
   import cashRegister from "@phosphor-icons/core/assets/regular/cash-register.svg?raw";
+  import pencilSimple from "@phosphor-icons/core/assets/regular/pencil-simple.svg?raw";
+  import floppyDisk from "@phosphor-icons/core/assets/regular/floppy-disk.svg?raw";
 
   const icons = {
     "shopping-cart": shoppingCart,
@@ -49,6 +51,8 @@
     check,
     info,
     "cash-register": cashRegister,
+    "pencil-simple": pencilSimple,
+    "floppy-disk": floppyDisk,
   } as const;
 
   export type IconName = keyof typeof icons;

@@ -60,6 +60,14 @@ Mientras el diálogo está abierto, el lector no agrega productos y el teclado d
 
 **Venta a medias:** si se fue la luz o se cerró el programa con productos en la venta, al abrir aparecen como estaban, con un aviso azul "Se recuperó la venta que había quedado a medias" (D24).
 
+## Pantalla Productos
+
+- Arriba: campo "Escanea un producto o escribe su nombre" y botón verde **Nuevo producto**. Abajo, la lista con nombre, categoría, código, precio, existencia y botón **Editar** en cada renglón. Los productos con precio en $0 dicen "Sin precio" en ámbar, igual que los que llegaron a su mínimo.
+- **Alta rápida:** escanear un código en esta pantalla abre su edición; si no está registrado, abre "Nuevo producto" con el código ya puesto. En Vender, el aviso de código no registrado tiene el botón **Dar de alta**, que lleva aquí con el código puesto y, al guardar, ofrece **Regresar a Vender**.
+- El formulario muestra todo en una sola pantalla: código, nombre, precio, costo (opcional), cómo se vende (pieza, kilo o servicio), categoría (botones con su color, nada de listas desplegables), existencia inicial (solo al dar de alta), mínimo para avisar y "Mostrar como botón rápido en Vender". En el campo de código, el Enter del lector pasa al nombre en lugar de guardar.
+- **Cambiar el precio** pide confirmar con el precio de antes y el nuevo ("Sí, cambiar a $25.00"). **Quitar producto** pide confirmar y aclara que las ventas pasadas no cambian (D26).
+- **Botones rápidos en Vender:** franja "Productos sin código" abajo de la venta, con el nombre, el precio y la franja de color de la categoría. Tocar uno lo agrega a la venta.
+
 ## Acceso
 
 - El programa abre directo en la pantalla **Vender**. No hay selección de usuario ni PIN.

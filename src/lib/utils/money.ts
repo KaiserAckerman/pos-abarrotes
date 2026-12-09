@@ -26,3 +26,13 @@ export function centsToInput(cents: number): string {
   const rest = cents % 100;
   return rest ? `${pesos}.${String(rest).padStart(2, "0")}` : String(pesos);
 }
+
+/**
+ * Precio escrito en un campo ("23", "23.5", "$1,250.00") → centavos, o null
+ * si no es un importe válido. Sin flotantes.
+ */
+export function parseMoneyField(text: string): number | null {
+  const clean = text.replace(/[$,\s]/g, "");
+  if (!/^\d{1,5}(\.\d{0,2})?$/.test(clean)) return null;
+  return parseCents(clean.endsWith(".") ? clean.slice(0, -1) : clean);
+}

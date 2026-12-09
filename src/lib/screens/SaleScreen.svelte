@@ -7,6 +7,7 @@
   import CashDialog from "../components/CashDialog.svelte";
   import {
     getCurrentSale,
+    getQuickProducts,
     saleCancel,
     saleAddBarcode,
     saleAddProduct,
@@ -16,6 +17,7 @@
     searchProducts,
     type CashResult,
     type Product,
+    type ProductDetail,
     type Receipt,
     type SaleView,
   } from "../api";
@@ -23,7 +25,16 @@
   import { formatQty } from "../utils/quantity";
   import { setVolume, sound } from "../utils/sound";
 
-  let { soundVolume = 70, onSaleDone }: { soundVolume?: number; onSaleDone?: () => void } = $props();
+  let {
+    soundVolume = 70,
+    onSaleDone,
+    onRegister,
+  }: {
+    soundVolume?: number;
+    onSaleDone?: () => void;
+    /** "Dar de alta" un código no registrado: abre Productos con ese código. */
+    onRegister?: (barcode: string) => void;
+  } = $props();
   $effect(() => setVolume(soundVolume));
 
   const emptySale: SaleView = {
@@ -42,6 +53,10 @@
   let results = $state<Product[]>([]);
   /** Aviso ámbar: código no registrado o un error. */
   let notice = $state<string | null>(null);
+  /** Código no registrado del último escaneo, para ofrecer darlo de alta. */
+  let unknownCode = $state<string | null>(null);
+  /** Botones rápidos: productos sin código marcados en Productos. */
+  let quick = $state<ProductDetail[]>([]);
   /** Nombre del último producto quitado, para ofrecer "Deshacer". */
   let removedName = $state<string | null>(null);
   /** Diálogos: cobro en efectivo y confirmar cancelación. */
@@ -83,6 +98,7 @@
   async function run(action: () => Promise<SaleView>) {
     try {
       notice = null;
+      unknownCode = null;
       await show(await action());
     } catch (e) {
       notice = String(e);
@@ -125,6 +141,7 @@
         const result = await saleAddBarcode(text);
         await show(result.sale);
         notice = result.found ? null : `El código ${text} no está registrado.`;
+        unknownCode = result.found ? null : text;
         if (result.found) sound.ok();
         else sound.bad();
       } catch (e) {
@@ -143,6 +160,14 @@
       notice = found.length === 0 ? `No se encontró ningún producto con "${text}".` : null;
       if (found.length === 0) sound.bad();
     }
+  }
+
+  async function addQuick(product: ProductDetail) {
+    if (dialogOpen) return;
+    clearInput();
+    await run(() => saleAddProduct(product.id));
+    if (!notice) sound.ok();
+    input.focus();
   }
 
   async function addFromSearch(product: Product) {
@@ -201,6 +226,11 @@
     // La venta vive en Rust (y en la base): al regresar a esta pestaña o al
     // abrir el programa después de un apagón sigue igual.
     await run(getCurrentSale);
+    try {
+      quick = await getQuickProducts();
+    } catch (e) {
+      notice = String(e);
+    }
   });
 </script>
 
@@ -235,6 +265,12 @@
       <div class="infobar" role="alert">
         <Icon name="warning" />
         <span>{notice}</span>
+        {#if unknownCode && onRegister}
+          <button class="btn register" onclick={() => unknownCode && onRegister?.(unknownCode)}>
+            <Icon name="plus" />
+            Dar de alta
+          </button>
+        {/if}
       </div>
     {/if}
 
@@ -307,6 +343,20 @@
           </li>
         {/each}
       </ul>
+    {/if}
+
+    {#if quick.length > 0 && !(isNameSearch && results.length > 0)}
+      <div class="quick" aria-label="Botones rápidos">
+        <span class="label">Productos sin código</span>
+        <div class="quick-buttons">
+          {#each quick as q (q.id)}
+            <button class="quick-btn" style:--cat={q.categoryColor ?? "var(--color-border)"} onclick={() => addQuick(q)}>
+              <span class="quick-name">{q.name}</span>
+              <span class="label">{q.priceCents === 0 ? "Sin precio" : formatCents(q.priceCents)}</span>
+            </button>
+          {/each}
+        </div>
+      </div>
     {/if}
   </section>
 
@@ -500,6 +550,54 @@
     font-weight: var(--weight-semibold);
   }
 
+  /* Aviso de código no registrado con botón para darlo de alta */
+  .infobar span {
+    flex: 1;
+  }
+  .register {
+    min-height: 48px;
+    padding: 0 var(--space-4);
+  }
+  .register :global(svg) {
+    color: var(--color-accent);
+  }
+
+  /* Botones rápidos (productos sin código), con la franja de su categoría */
+  .quick {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-divider);
+  }
+  .quick-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    max-height: calc(2 * var(--control-min-height) + var(--space-3));
+    overflow-y: auto;
+  }
+  .quick-btn {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 150px;
+    min-height: var(--control-min-height);
+    padding: var(--space-1) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-left: 6px solid var(--cat);
+    border-radius: var(--radius-control);
+    background: var(--color-card);
+    color: var(--color-foreground);
+    text-align: left;
+  }
+  .quick-btn:hover {
+    background: var(--color-muted);
+  }
+  .quick-name {
+    font-weight: var(--weight-semibold);
+  }
+
   .empty {
     margin: auto;
     text-align: center;
@@ -642,50 +740,6 @@
   }
   .restored :global(.icon) {
     color: var(--color-accent);
-  }
-
-  /* Diálogo de confirmación */
-  .overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 10;
-    display: grid;
-    place-items: center;
-    padding: var(--space-3);
-    background: rgba(0, 0, 0, 0.4);
-  }
-  .dialog {
-    width: min(700px, 100%);
-    padding: var(--space-4) var(--space-5);
-    border-radius: var(--radius-card);
-    background: var(--color-card);
-    box-shadow: var(--shadow-dialog);
-  }
-  .dialog h2 {
-    display: flex;
-    align-items: center;
-    gap: var(--space-3);
-    margin: 0;
-    font-size: 28px;
-    font-weight: var(--weight-semibold);
-  }
-  .dialog h2 :global(.icon) {
-    color: var(--color-destructive);
-  }
-  .dialog-actions {
-    display: flex;
-    gap: var(--space-3);
-  }
-  .dialog-actions .btn {
-    flex: 1;
-  }
-  .btn-danger-filled {
-    background: var(--color-destructive);
-    border-color: var(--color-destructive);
-    color: var(--color-on-destructive);
-  }
-  .btn-danger-filled:hover {
-    background: #a52314;
   }
 
   /* "Venta terminada" en grande, un momento */
