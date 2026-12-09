@@ -30,11 +30,20 @@ pub fn run() {
                 e
             })?;
             app.manage(database);
+            app.manage(commands::SaleState::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_status,
-            commands::find_product_by_barcode,
+            commands::current_sale,
+            commands::sale_add_barcode,
+            commands::sale_add_product,
+            commands::sale_change_qty,
+            commands::sale_remove_line,
+            commands::sale_undo_remove,
+            commands::search_products,
+            commands::load_demo_catalog,
+            commands::remove_demo_catalog,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar el programa");

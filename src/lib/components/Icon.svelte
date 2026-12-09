@@ -10,6 +10,13 @@
   import warning from "@phosphor-icons/core/assets/regular/warning.svg?raw";
   import checkCircle from "@phosphor-icons/core/assets/regular/check-circle.svg?raw";
   import database from "@phosphor-icons/core/assets/regular/database.svg?raw";
+  import plus from "@phosphor-icons/core/assets/regular/plus.svg?raw";
+  import minus from "@phosphor-icons/core/assets/regular/minus.svg?raw";
+  import trash from "@phosphor-icons/core/assets/regular/trash.svg?raw";
+  import magnifyingGlass from "@phosphor-icons/core/assets/regular/magnifying-glass.svg?raw";
+  import x from "@phosphor-icons/core/assets/regular/x.svg?raw";
+  import arrowCounterClockwise from "@phosphor-icons/core/assets/regular/arrow-counter-clockwise.svg?raw";
+  import flask from "@phosphor-icons/core/assets/regular/flask.svg?raw";
 
   const icons = {
     "shopping-cart": shoppingCart,
@@ -21,6 +28,13 @@
     warning,
     "check-circle": checkCircle,
     database,
+    plus,
+    minus,
+    trash,
+    "magnifying-glass": magnifyingGlass,
+    x,
+    "arrow-counter-clockwise": arrowCounterClockwise,
+    flask,
   } as const;
 
   export type IconName = keyof typeof icons;

@@ -27,6 +27,8 @@
 | D19 | 2026-12-08 | Repositorio **público** con licencia MIT, sin secretos ni datos reales | Sirve de portafolio y permite que el actualizador descargue los releases del mismo repo |
 | D20 | 2026-12-08 | Los comandos de Rust se declaran en `build.rs` y cada ventana necesita permiso explícito en `capabilities/` | La futura ventana de WhatsApp Web no tendrá acceso a ningún comando |
 | D21 | 2026-12-08 | El avance se lleva en **`docs/ESTADO.md`** (fases, etapa actual, siguientes pasos, historial) y se actualiza al final de cada sesión de trabajo. `CLAUDE.md` en la raíz resume reglas y comandos para Claude Code | Saber en qué va el desarrollo sin leer todo el código ni el historial de PRs |
+| D22 | 2026-12-09 | La **venta en curso vive en memoria, dentro de Rust**, y se guarda en la base de una sola vez al cobrar (1.2). Si el producto ya está en la venta, escanearlo otra vez le suma uno. El − no baja de 1; para quitar está "Quitar", que se puede deshacer | Las partidas guardadas no se borran nunca, y mientras se arma el ticket se agrega y quita todo el tiempo. Cambiar de pestaña no pierde la venta. Si se cierra el programa con una venta a medias, esa venta se pierde (ver pregunta abierta) |
+| D23 | 2026-12-09 | **Productos de prueba** (32 genéricos, precios inventados) que se cargan y se quitan desde Configuración, no con una migración. Usan códigos EAN-13 con prefijo GS1 **200** (uso interno de tiendas) | Probar la venta sin lector ni catálogo real, sin meter datos falsos en la base de la tienda. Ningún producto real trae el prefijo 200, así que no chocan con el catálogo real |
 
 ## Ideas reservadas (no se construyen hasta hablarlo con el dueño)
 
@@ -57,6 +59,7 @@
 - [ ] ¿Se hace corte de caja por turno, por día o ambos?
 - [ ] ¿En modo integrado, la Point Smart 2 permite seguir cobrando a mano sin el POS?
 - [ ] Confirmar si la PC tiene Windows 10 o 11.
+- [ ] Si se va la luz o se cierra el programa con una venta a medias, hoy esa venta se pierde (D22). ¿Hace falta recuperarla al volver a abrir?
 - [ ] Sin roles, cualquiera puede cambiar precios o cancelar ventas cerradas. ¿Basta con la confirmación o conviene un PIN solo para Configuración?
 
 ## Próximos pasos
@@ -65,4 +68,4 @@
 2. Fase 0.5: prueba de tareas con el prototipo v2 frente a los usuarios, y decidir tú o usted.
 3. Fase 0.5: prueba de concepto de WhatsApp Web dentro de Tauri (descargas a la carpeta de impresiones, sesión persistente).
 4. ~~Crear el repositorio con la estructura de `02-arquitectura.md`~~ Hecho: proyecto base con base de datos y migraciones iniciales.
-5. Fase 1: seguir las etapas de `ESTADO.md`, empezando por la 1.1 (venta en curso). Pantalla de venta completa (agregar partidas, cobrar en efectivo, cerrar venta en una transacción).
+5. Fase 1: seguir las etapas de `ESTADO.md`. La 1.1 (venta en curso) ya está; sigue la 1.2 (cobrar en efectivo y cerrar la venta en una transacción).
