@@ -5,6 +5,7 @@
   import SaleScreen from "./lib/screens/SaleScreen.svelte";
   import PlaceholderScreen from "./lib/screens/PlaceholderScreen.svelte";
   import SettingsScreen from "./lib/screens/SettingsScreen.svelte";
+  import ProductsScreen from "./lib/screens/ProductsScreen.svelte";
 
   type ScreenId = "sale" | "products" | "printing" | "reports" | "settings";
 
@@ -28,6 +29,14 @@
   let current = $state<ScreenId>("sale");
   let status = $state<AppStatus | null>(null);
   let loadError = $state<string | null>(null);
+  /** Código no registrado que se manda de Vender a Productos para darlo de alta. */
+  let registerBarcode = $state("");
+
+  function go(screen: ScreenId) {
+    registerBarcode = "";
+    current = screen;
+    if (screen === "settings") refreshStatus();
+  }
 
   // Las pestañas de módulos apagados no aparecen (D10).
   let tabs = $derived(allTabs.filter((t) => !t.feature || status?.features[t.feature]));
@@ -51,10 +60,7 @@
         class="tab"
         class:active={current === tab.id}
         aria-current={current === tab.id ? "page" : undefined}
-        onclick={() => {
-          current = tab.id;
-          if (tab.id === "settings") refreshStatus();
-        }}
+        onclick={() => go(tab.id)}
       >
         <Icon name={tab.icon} />
         <span>{tab.label}</span>
@@ -71,9 +77,16 @@
 
   <main class="content">
     {#if current === "sale"}
-      <SaleScreen soundVolume={status?.soundVolume ?? 70} onSaleDone={refreshStatus} />
+      <SaleScreen
+        soundVolume={status?.soundVolume ?? 70}
+        onSaleDone={refreshStatus}
+        onRegister={(code) => {
+          current = "products";
+          registerBarcode = code;
+        }}
+      />
     {:else if current === "products"}
-      <PlaceholderScreen title="Productos" icon="package" phase="la fase 1" />
+      <ProductsScreen initialBarcode={registerBarcode} onBackToSale={() => go("sale")} />
     {:else if current === "printing"}
       <PlaceholderScreen title="Impresiones" icon="printer" phase="la fase 2" />
     {:else if current === "reports"}

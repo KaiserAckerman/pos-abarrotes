@@ -124,3 +124,76 @@ export function loadDemoCatalog(): Promise<number> {
 export function removeDemoCatalog(): Promise<number> {
   return invoke<number>("remove_demo_catalog");
 }
+
+// ---- Productos (etapa 1.3) ----
+
+export interface Category {
+  id: number;
+  name: string;
+  color: string;
+}
+
+/** Un producto con todos sus datos (pantalla Productos y botones rápidos). */
+export interface ProductDetail {
+  id: number;
+  barcode: string | null;
+  name: string;
+  categoryId: number | null;
+  categoryName: string | null;
+  categoryColor: string | null;
+  priceCents: number;
+  costCents: number | null;
+  unit: Product["unit"];
+  stockMilli: number;
+  minStockMilli: number | null;
+  trackStock: boolean;
+  quickButton: boolean;
+}
+
+/** Lo que se captura en el formulario. Rust revisa y limpia todo. */
+export interface ProductInput {
+  barcode: string | null;
+  name: string;
+  categoryId: number | null;
+  priceCents: number;
+  costCents: number | null;
+  unit: Product["unit"];
+  minStockMilli: number | null;
+  quickButton: boolean;
+  /** Solo al dar de alta. */
+  initialStockMilli: number | null;
+}
+
+export interface ProductList {
+  products: ProductDetail[];
+  /** Cuántos coinciden en total (la lista se corta en 100). */
+  total: number;
+}
+
+export function catalogList(query: string): Promise<ProductList> {
+  return invoke<ProductList>("catalog_list", { query });
+}
+
+export function catalogFindBarcode(barcode: string): Promise<ProductDetail | null> {
+  return invoke<ProductDetail | null>("catalog_find_barcode", { barcode });
+}
+
+export function catalogCategories(): Promise<Category[]> {
+  return invoke<Category[]>("catalog_categories");
+}
+
+export function catalogCreate(product: ProductInput): Promise<ProductDetail> {
+  return invoke<ProductDetail>("catalog_create", { product });
+}
+
+export function catalogUpdate(id: number, product: ProductInput): Promise<ProductDetail> {
+  return invoke<ProductDetail>("catalog_update", { id, product });
+}
+
+export function catalogDeactivate(id: number): Promise<void> {
+  return invoke<void>("catalog_deactivate", { id });
+}
+
+export function getQuickProducts(): Promise<ProductDetail[]> {
+  return invoke<ProductDetail[]>("quick_products");
+}

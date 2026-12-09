@@ -1,0 +1,380 @@
+<script lang="ts">
+  // Pantalla Productos (etapa 1.3): buscar, alta, edición y "Alta rápida".
+  // Con el lector: si el código ya existe se abre para editarlo; si no, se
+  // abre el alta con el código ya puesto.
+  import { onMount } from "svelte";
+  import Icon from "../components/Icon.svelte";
+  import ProductForm from "../components/ProductForm.svelte";
+  import {
+    catalogCategories,
+    catalogFindBarcode,
+    catalogList,
+    type Category,
+    type ProductDetail,
+    type ProductList,
+  } from "../api";
+  import { formatCents } from "../utils/money";
+  import { formatQty } from "../utils/quantity";
+  import { sound } from "../utils/sound";
+
+  let {
+    initialBarcode = "",
+    onBackToSale,
+  }: {
+    /** Código no registrado que llegó desde Vender ("Dar de alta"). */
+    initialBarcode?: string;
+    onBackToSale: () => void;
+  } = $props();
+
+  let input = $state<HTMLInputElement>();
+  let query = $state("");
+  let list = $state<ProductList>({ products: [], total: 0 });
+  let categories = $state<Category[]>([]);
+  let error = $state<string | null>(null);
+  let message = $state<string | null>(null);
+  /** El alta llegó desde Vender: al guardar se ofrece regresar. */
+  let fromSale = $state(false);
+
+  /** Formulario abierto: producto a editar, o null para uno nuevo. */
+  let editing = $state<{ product: ProductDetail | null; barcode: string } | null>(null);
+
+  let isCode = $derived(/^\d+$/.test(query.trim()));
+
+  async function refresh() {
+    try {
+      list = await catalogList(isCode ? "" : query);
+      error = null;
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  // La lista se filtra mientras se escribe un nombre. Un código de barras
+  // (solo números) espera Enter, igual que en Vender.
+  let seq = 0;
+  $effect(() => {
+    const text = query;
+    if (/^\d+$/.test(text.trim())) return;
+    const mine = ++seq;
+    const timer = setTimeout(async () => {
+      try {
+        const found = await catalogList(text);
+        if (mine === seq) list = found;
+      } catch (e) {
+        if (mine === seq) error = String(e);
+      }
+    }, 150);
+    return () => clearTimeout(timer);
+  });
+
+  async function submit(event: SubmitEvent) {
+    event.preventDefault();
+    const text = query.trim();
+    if (!isCode || !text) return;
+    message = null;
+    try {
+      const found = await catalogFindBarcode(text);
+      query = "";
+      if (found) {
+        sound.ok();
+        openForm(found);
+      } else {
+        openForm(null, text);
+      }
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  function openForm(product: ProductDetail | null, barcode = "") {
+    message = null;
+    error = null;
+    editing = { product, barcode };
+  }
+
+  async function closeForm(text: string | null = null) {
+    editing = null;
+    message = text;
+    if (!text) fromSale = false;
+    await refresh();
+    input?.focus();
+  }
+
+  function saved(product: ProductDetail, isNew: boolean) {
+    sound.done();
+    closeForm(isNew ? `Se guardó el producto nuevo: ${product.name}.` : `Se guardaron los cambios de ${product.name}.`);
+  }
+
+  function removed(name: string) {
+    fromSale = false;
+    closeForm(`Se quitó ${name} del catálogo.`);
+  }
+
+  /** "12 piezas", "1.500 kg", o "Servicio". Ámbar si está en el mínimo o abajo. */
+  function stockText(p: ProductDetail): string {
+    if (!p.trackStock) return "Servicio";
+    return p.unit === "kg" ? formatQty(p.stockMilli, "kg") : `${formatQty(p.stockMilli, p.unit)} pzas`;
+  }
+  function isLow(p: ProductDetail): boolean {
+    return p.trackStock && p.minStockMilli !== null && p.stockMilli <= p.minStockMilli;
+  }
+
+  onMount(async () => {
+    try {
+      categories = await catalogCategories();
+    } catch (e) {
+      error = String(e);
+    }
+    if (initialBarcode) {
+      fromSale = true;
+      openForm(null, initialBarcode);
+    } else {
+      input?.focus();
+    }
+  });
+</script>
+
+<section class="card products">
+  {#if editing}
+    <ProductForm
+      product={editing.product}
+      initialBarcode={editing.barcode}
+      {categories}
+      onSaved={saved}
+      onRemoved={removed}
+      onClose={() => closeForm()}
+    />
+  {:else}
+    <header class="top">
+      <h1>Productos</h1>
+      <button class="btn btn-primary" onclick={() => openForm(null)}>
+        <Icon name="plus" />
+        Nuevo producto
+      </button>
+    </header>
+
+    <form class="search" onsubmit={submit}>
+      <label class="search-label" for="product-search">
+        <Icon name={isCode ? "barcode" : "magnifying-glass"} />
+      </label>
+      <input
+        id="product-search"
+        bind:this={input}
+        bind:value={query}
+        autocomplete="off"
+        spellcheck="false"
+        placeholder="Escanea un producto o escribe su nombre"
+      />
+      {#if query}
+        <button type="button" class="btn" onclick={() => ((query = ""), input?.focus())}>
+          <Icon name="x" size={24} />
+          Borrar
+        </button>
+      {/if}
+    </form>
+    <p class="label tip">
+      Escanea un código para editarlo. Si no está registrado, se abre el alta con el código ya puesto.
+    </p>
+
+    {#if message}
+      <div class="ok" role="status">
+        <Icon name="check-circle" />
+        <span>{message}</span>
+        {#if fromSale}
+          <button class="btn" onclick={onBackToSale}>
+            <Icon name="shopping-cart" />
+            Regresar a Vender
+          </button>
+        {/if}
+      </div>
+    {/if}
+    {#if error}
+      <div class="infobar" role="alert">
+        <Icon name="warning" />
+        <span>{error}</span>
+      </div>
+    {/if}
+
+    {#if isCode}
+      <p class="empty">Presiona Enter para buscar el código {query.trim()}.</p>
+    {:else if list.products.length === 0}
+      <p class="empty">
+        {query.trim() ? `No hay productos con "${query.trim()}".` : "Todavía no hay productos."}<br />
+        <span class="label">Toca "Nuevo producto" para agregar uno.</span>
+      </p>
+    {:else}
+      <div class="head label" aria-hidden="true">
+        <span>Producto</span>
+        <span>Código</span>
+        <span class="right">Precio</span>
+        <span class="right">Existencia</span>
+        <span></span>
+      </div>
+      <ul class="rows">
+        {#each list.products as p (p.id)}
+          <li class="row">
+            <div class="what">
+              <span class="name">{p.name}</span>
+              <span class="label cat">
+                {#if p.categoryColor}<span class="dot" style:background={p.categoryColor}></span>{/if}
+                {p.categoryName ?? "Sin categoría"}{p.quickButton ? ", botón rápido" : ""}
+              </span>
+            </div>
+            <span class="code">{p.barcode ?? "Sin código"}</span>
+            <span class="price right" class:zero={p.priceCents === 0}>
+              {p.priceCents === 0 ? "Sin precio" : formatCents(p.priceCents)}
+            </span>
+            <span class="right" class:low={isLow(p)}>{stockText(p)}</span>
+            <button class="btn edit" onclick={() => openForm(p)}>
+              <Icon name="pencil-simple" />
+              Editar
+            </button>
+          </li>
+        {/each}
+      </ul>
+      {#if list.total > list.products.length}
+        <p class="label more">
+          Se muestran {list.products.length} de {list.total} productos. Escribe parte del nombre para encontrar
+          los demás.
+        </p>
+      {:else}
+        <p class="label more">{list.total} {list.total === 1 ? "producto" : "productos"}</p>
+      {/if}
+    {/if}
+  {/if}
+</section>
+
+<style>
+  .products {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    height: 100%;
+    min-height: 0;
+    padding: var(--space-5);
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  h1 {
+    margin: 0;
+    font-size: var(--text-page);
+  }
+  .search {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .search-label {
+    color: var(--color-accent);
+    display: flex;
+  }
+  .search input {
+    flex: 1;
+    min-width: 0;
+    min-height: var(--control-min-height);
+    padding: 0 var(--space-4);
+    border: 1px solid var(--color-border);
+    border-bottom: 2px solid var(--color-border);
+    border-radius: var(--radius-control);
+    font: inherit;
+    font-size: var(--text-item);
+    color: var(--color-foreground);
+  }
+  .search input::placeholder {
+    color: var(--color-muted-foreground);
+  }
+  .search input:focus {
+    outline: none;
+    border-bottom-color: var(--color-accent);
+  }
+  .tip {
+    margin: 0;
+  }
+  .ok {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+    border: 1px solid var(--color-primary);
+    border-radius: var(--radius-control);
+    background: var(--color-primary-soft);
+    color: var(--color-primary-ink);
+  }
+  .ok span {
+    flex: 1;
+  }
+  .empty {
+    margin: auto;
+    text-align: center;
+    font-size: var(--text-title);
+  }
+
+  .head,
+  .row {
+    display: grid;
+    grid-template-columns: 1fr 210px 130px 150px 140px;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  .head {
+    padding: 0 var(--space-3);
+  }
+  .right {
+    text-align: right;
+  }
+  .rows {
+    flex: 1;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    overflow-y: auto;
+    border-top: 1px solid var(--color-divider);
+  }
+  .row {
+    padding: var(--space-2) var(--space-3);
+    border-bottom: 1px solid var(--color-divider);
+  }
+  .what {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+  }
+  .name {
+    font-size: var(--text-item);
+    font-weight: var(--weight-semibold);
+  }
+  .cat {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    flex: none;
+  }
+  .code {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--color-muted-foreground);
+  }
+  .price {
+    font-weight: var(--weight-semibold);
+  }
+  .zero,
+  .low {
+    color: var(--color-warning-icon);
+    font-weight: var(--weight-semibold);
+  }
+  .edit :global(.icon) {
+    color: var(--color-accent);
+  }
+  .more {
+    margin: 0;
+  }
+</style>

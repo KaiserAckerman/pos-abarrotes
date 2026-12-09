@@ -16,6 +16,13 @@ fn main() {
             "search_products",
             "load_demo_catalog",
             "remove_demo_catalog",
+            "catalog_list",
+            "catalog_find_barcode",
+            "catalog_categories",
+            "catalog_create",
+            "catalog_update",
+            "catalog_deactivate",
+            "quick_products",
         ]),
     ))
     .expect("no se pudo preparar la compilación de Tauri");

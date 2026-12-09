@@ -18,6 +18,13 @@
     "allow-sale-pay-cash",
     "allow-search-products",
     "allow-load-demo-catalog",
-    "allow-remove-demo-catalog"
+    "allow-remove-demo-catalog",
+    "allow-catalog-list",
+    "allow-catalog-find-barcode",
+    "allow-catalog-categories",
+    "allow-catalog-create",
+    "allow-catalog-update",
+    "allow-catalog-deactivate",
+    "allow-quick-products"
   ]
 }

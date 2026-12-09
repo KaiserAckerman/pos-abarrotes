@@ -1,5 +1,6 @@
 //! Inventario: productos, búsqueda por código o por nombre y movimientos de stock.
 
+pub mod catalog;
 pub mod demo;
 
 use rusqlite::{Connection, OptionalExtension, Row};

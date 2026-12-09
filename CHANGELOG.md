@@ -18,3 +18,8 @@ Notas de cada versión en español sencillo.
 - Sonidos: bip al escanear, sonido grave si el código no está registrado y sonido de venta terminada.
 - Configuración muestra la caja del día: cuántas ventas van y cuánto se ha cobrado. El corte de caja llega en una versión próxima.
 - Servicios precargados: Impresión B/N, Impresión color, Copia y Escaneo (precio por definir).
+- Pantalla Productos: lista de todos los productos con búsqueda por nombre o código, botón "Nuevo producto" y "Editar" en cada uno. Se captura código, nombre, precio, costo, si se vende por pieza, por kilo o es servicio, categoría, existencia inicial y cuándo avisar que se está acabando.
+- Alta rápida: al escanear en Productos un código que no está registrado, se abre el alta con el código ya puesto. En Vender, el aviso de código no registrado tiene el botón "Dar de alta".
+- Cambiar el precio de un producto pide confirmar, mostrando el precio de antes y el nuevo. Las ventas pasadas no cambian.
+- "Quitar producto" pide confirmar; el producto deja de aparecer, pero las ventas pasadas lo siguen mostrando.
+- Botones rápidos en Vender para productos sin código (por ejemplo copias o dulces sueltos). Se eligen en Productos con "Mostrar como botón rápido en Vender".

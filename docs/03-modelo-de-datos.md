@@ -35,7 +35,7 @@ Base de datos **SQLite**, un solo archivo en la carpeta de datos de la app (`%AP
 | min_stock_milli | INTEGER NULL | Para alertas de "se está acabando" |
 | track_stock | INTEGER | 0 para servicios como impresiones |
 | quick_button | INTEGER | 1 si aparece como botón rápido en la pantalla de venta |
-| active | INTEGER | |
+| active | INTEGER | 0 = quitado del catálogo. Los productos no se borran; al quitarlo se le quita el código para poder reusarlo (D26) |
 | created_at / updated_at | TEXT | |
 
 Productos de servicio precargados: "Impresión B/N", "Impresión color", "Copia", "Escaneo" (`unit = service`, `track_stock = 0`).
