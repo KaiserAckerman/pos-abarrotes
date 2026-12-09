@@ -1,8 +1,25 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
-  import type { AppStatus } from "../api";
+  import { loadDemoCatalog, removeDemoCatalog, type AppStatus } from "../api";
 
-  let { status }: { status: AppStatus | null } = $props();
+  let { status, onChange }: { status: AppStatus | null; onChange: () => void } = $props();
+
+  // Productos de prueba: para probar la venta sin el catálogo real.
+  let confirmingRemove = $state(false);
+  let demoMessage = $state<string | null>(null);
+  let demoError = $state<string | null>(null);
+
+  async function demoAction(action: () => Promise<number>, done: (n: number) => string) {
+    demoError = null;
+    try {
+      demoMessage = done(await action());
+      confirmingRemove = false;
+      onChange();
+    } catch (e) {
+      demoMessage = null;
+      demoError = String(e);
+    }
+  }
 
   const featureNames: Record<string, string> = {
     printing: "Impresiones",
@@ -31,6 +48,63 @@
       <dd class="path">{status.dbPath}</dd>
     </dl>
 
+    <h2>Productos de prueba</h2>
+    <p class="hint">
+      Productos inventados para practicar la venta sin el catálogo real. Sus precios no son reales.
+      Hay que quitarlos antes de usar el programa en la tienda.
+    </p>
+    <p>
+      {status.demoProductCount > 0
+        ? `Hay ${status.demoProductCount} productos de prueba cargados.`
+        : "No hay productos de prueba cargados."}
+    </p>
+    {#if demoMessage}
+      <div class="ok" role="status">
+        <Icon name="check-circle" />
+        <span>{demoMessage}</span>
+      </div>
+    {/if}
+    {#if demoError}
+      <div class="infobar" role="alert">
+        <Icon name="warning" />
+        <span>{demoError}</span>
+      </div>
+    {/if}
+    {#if confirmingRemove}
+      <div class="confirm" role="alertdialog" aria-label="Confirmar">
+        <p>¿Quitar los {status.demoProductCount} productos de prueba? Los productos reales no se tocan.</p>
+        <div class="actions">
+          <button
+            class="btn btn-danger-filled"
+            onclick={() => demoAction(removeDemoCatalog, (n) => `Se quitaron ${n} productos de prueba.`)}
+          >
+            <Icon name="trash" />
+            Sí, quitar productos de prueba
+          </button>
+          <button class="btn" onclick={() => (confirmingRemove = false)}>No, dejarlos</button>
+        </div>
+      </div>
+    {:else}
+      <div class="actions">
+        <button
+          class="btn"
+          onclick={() =>
+            demoAction(loadDemoCatalog, (n) =>
+              n > 0 ? `Se cargaron ${n} productos de prueba.` : "Los productos de prueba ya estaban cargados.",
+            )}
+        >
+          <Icon name="flask" />
+          Cargar productos de prueba
+        </button>
+        {#if status.demoProductCount > 0}
+          <button class="btn btn-danger" onclick={() => ((confirmingRemove = true), (demoMessage = null))}>
+            <Icon name="trash" />
+            Quitar productos de prueba
+          </button>
+        {/if}
+      </div>
+    {/if}
+
     <h2>Módulos</h2>
     <ul>
       {#each Object.entries(status.features) as [key, on] (key)}
@@ -48,6 +122,8 @@
 <style>
   .settings {
     max-width: 900px;
+    max-height: 100%;
+    overflow-y: auto;
     padding: var(--space-5);
   }
   h1 {
@@ -71,6 +147,41 @@
     align-items: baseline;
   }
   dd {
+    margin: 0;
+  }
+  .hint {
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-label);
+    color: var(--color-muted-foreground);
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-gap);
+    margin-top: var(--space-3);
+  }
+  .actions .btn :global(.icon) {
+    color: var(--color-accent);
+  }
+  .actions .btn-danger :global(.icon) {
+    color: var(--color-destructive);
+  }
+  .actions .btn-danger-filled :global(.icon) {
+    color: inherit;
+  }
+  .btn-danger-filled {
+    background: var(--color-destructive);
+    border-color: var(--color-destructive);
+    color: var(--color-on-destructive);
+  }
+  .confirm {
+    margin-top: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--color-destructive);
+    border-radius: var(--radius-control);
+    background: var(--color-destructive-soft);
+  }
+  .confirm p {
     margin: 0;
   }
   .path {

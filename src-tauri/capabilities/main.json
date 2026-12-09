@@ -2,10 +2,20 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
   "description": "Permisos de la ventana principal. Ninguna otra ventana recibe acceso a los comandos.",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "allow-app-status",
-    "allow-find-product-by-barcode"
+    "allow-current-sale",
+    "allow-sale-add-barcode",
+    "allow-sale-add-product",
+    "allow-sale-change-qty",
+    "allow-sale-remove-line",
+    "allow-sale-undo-remove",
+    "allow-search-products",
+    "allow-load-demo-catalog",
+    "allow-remove-demo-catalog"
   ]
 }

@@ -32,13 +32,16 @@
   // Las pestañas de módulos apagados no aparecen (D10).
   let tabs = $derived(allTabs.filter((t) => !t.feature || status?.features[t.feature]));
 
-  onMount(async () => {
+  async function refreshStatus() {
     try {
       status = await getAppStatus();
+      loadError = null;
     } catch (e) {
       loadError = String(e);
     }
-  });
+  }
+
+  onMount(refreshStatus);
 </script>
 
 <div class="shell">
@@ -73,7 +76,7 @@
     {:else if current === "reports"}
       <PlaceholderScreen title="Reportes" icon="chart-bar" phase="la fase 4" />
     {:else if current === "settings"}
-      <SettingsScreen {status} />
+      <SettingsScreen {status} onChange={refreshStatus} />
     {/if}
   </main>
 </div>

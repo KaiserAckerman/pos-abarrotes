@@ -1,0 +1,280 @@
+//! Ventas. Etapa 1.1: la venta en curso (el ticket que se va armando).
+//!
+//! La venta en curso vive en memoria, dentro de Rust, y no en la base de
+//! datos: las partidas de venta no se borran nunca (regla del proyecto) y
+//! aquí el usuario agrega y quita cosas todo el tiempo. Cuando se cobre
+//! (etapa 1.2), la venta completa se guarda de una sola vez en una
+//! transacción. Como vive en Rust, cambiar de pestaña no la pierde.
+//!
+//! Dinero en centavos (`i64`) y cantidades en milésimas (`qty_milli`).
+
+use serde::Serialize;
+
+use crate::error::{AppError, AppResult};
+use crate::modules::inventory::Product;
+
+/// Una unidad (pieza, kilo o servicio) en milésimas.
+pub const ONE_UNIT_MILLI: i64 = 1000;
+/// Tope por renglón, para que un dedazo no deje 5,000 piezas.
+pub const MAX_QTY_MILLI: i64 = 999 * ONE_UNIT_MILLI;
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SaleLine {
+    /// Identificador del renglón dentro de esta venta (no es de la base).
+    pub line_id: u64,
+    pub product_id: i64,
+    pub name: String,
+    pub unit: String,
+    /// Precio al momento de agregarlo; si luego cambia el catálogo, el
+    /// ticket no se mueve.
+    pub unit_price_cents: i64,
+    pub qty_milli: i64,
+    pub line_total_cents: i64,
+}
+
+/// Lo que la interfaz necesita para dibujar la venta.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct SaleView {
+    pub lines: Vec<SaleLine>,
+    pub total_cents: i64,
+    /// Suma de cantidades en milésimas (para "3 artículos").
+    pub item_count_milli: i64,
+    /// Último renglón agregado o modificado, para resaltarlo.
+    pub last_line_id: Option<u64>,
+    /// Si se puede deshacer el último "Quitar".
+    pub can_undo_remove: bool,
+}
+
+#[derive(Debug, Default)]
+pub struct CurrentSale {
+    lines: Vec<SaleLine>,
+    next_line_id: u64,
+    last_line_id: Option<u64>,
+    /// Último renglón quitado y en qué posición estaba, para "Deshacer".
+    last_removed: Option<(usize, SaleLine)>,
+}
+
+/// Importe de un renglón: precio × cantidad, redondeado al centavo
+/// (la mitad hacia arriba). Con piezas enteras siempre es exacto.
+pub fn line_total(unit_price_cents: i64, qty_milli: i64) -> i64 {
+    (unit_price_cents * qty_milli + ONE_UNIT_MILLI / 2).div_euclid(ONE_UNIT_MILLI)
+}
+
+impl CurrentSale {
+    pub fn view(&self) -> SaleView {
+        SaleView {
+            lines: self.lines.clone(),
+            total_cents: self.lines.iter().map(|l| l.line_total_cents).sum(),
+            item_count_milli: self.lines.iter().map(|l| l.qty_milli).sum(),
+            last_line_id: self.last_line_id,
+            can_undo_remove: self.last_removed.is_some(),
+        }
+    }
+
+    /// Agrega una unidad del producto. Si ya está en la venta, le suma uno
+    /// a ese renglón en lugar de repetirlo.
+    pub fn add_product(&mut self, product: &Product) -> AppResult<SaleView> {
+        self.last_removed = None;
+        if let Some(line) = self.lines.iter_mut().find(|l| l.product_id == product.id) {
+            let line_id = line.line_id;
+            return self.change_qty(line_id, 1);
+        }
+        self.next_line_id += 1;
+        let line = SaleLine {
+            line_id: self.next_line_id,
+            product_id: product.id,
+            name: product.name.clone(),
+            unit: product.unit.clone(),
+            unit_price_cents: product.price_cents,
+            qty_milli: ONE_UNIT_MILLI,
+            line_total_cents: line_total(product.price_cents, ONE_UNIT_MILLI),
+        };
+        self.last_line_id = Some(line.line_id);
+        self.lines.push(line);
+        Ok(self.view())
+    }
+
+    /// Suma o resta unidades a un renglón (`+` y `−`). Nunca baja de una
+    /// unidad: para quitar el producto está el botón "Quitar".
+    pub fn change_qty(&mut self, line_id: u64, delta_units: i64) -> AppResult<SaleView> {
+        let line = self.line_mut(line_id)?;
+        let qty = line
+            .qty_milli
+            .saturating_add(delta_units.saturating_mul(ONE_UNIT_MILLI))
+            .clamp(ONE_UNIT_MILLI, MAX_QTY_MILLI);
+        line.qty_milli = qty;
+        line.line_total_cents = line_total(line.unit_price_cents, qty);
+        self.last_line_id = Some(line_id);
+        self.last_removed = None;
+        Ok(self.view())
+    }
+
+    /// Quita un renglón. Se puede deshacer hasta la siguiente acción.
+    pub fn remove_line(&mut self, line_id: u64) -> AppResult<SaleView> {
+        let index = self.index_of(line_id)?;
+        let line = self.lines.remove(index);
+        self.last_removed = Some((index, line));
+        if self.last_line_id == Some(line_id) {
+            self.last_line_id = None;
+        }
+        Ok(self.view())
+    }
+
+    /// Regresa el último renglón quitado a su lugar.
+    pub fn undo_remove(&mut self) -> AppResult<SaleView> {
+        if let Some((index, line)) = self.last_removed.take() {
+            self.last_line_id = Some(line.line_id);
+            self.lines.insert(index.min(self.lines.len()), line);
+        }
+        Ok(self.view())
+    }
+
+    /// Deja la venta vacía (la usará "Cancelar venta" y el cierre en 1.2).
+    #[allow(dead_code)]
+    pub fn clear(&mut self) {
+        *self = CurrentSale {
+            next_line_id: self.next_line_id,
+            ..Default::default()
+        };
+    }
+
+    fn index_of(&self, line_id: u64) -> AppResult<usize> {
+        self.lines
+            .iter()
+            .position(|l| l.line_id == line_id)
+            .ok_or_else(|| AppError::User("Ese producto ya no está en la venta.".into()))
+    }
+
+    fn line_mut(&mut self, line_id: u64) -> AppResult<&mut SaleLine> {
+        let index = self.index_of(line_id)?;
+        Ok(&mut self.lines[index])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn product(id: i64, price_cents: i64) -> Product {
+        Product {
+            id,
+            barcode: Some(format!("200{id}")),
+            name: format!("Producto {id}"),
+            price_cents,
+            unit: "piece".into(),
+            stock_milli: 0,
+            track_stock: true,
+        }
+    }
+
+    #[test]
+    fn empty_sale_totals_zero() {
+        let sale = CurrentSale::default();
+        let v = sale.view();
+        assert!(v.lines.is_empty());
+        assert_eq!(v.total_cents, 0);
+        assert_eq!(v.item_count_milli, 0);
+    }
+
+    #[test]
+    fn adding_the_same_product_twice_adds_to_its_line() {
+        let mut sale = CurrentSale::default();
+        sale.add_product(&product(1, 2200)).unwrap();
+        sale.add_product(&product(2, 1550)).unwrap();
+        let v = sale.add_product(&product(1, 2200)).unwrap();
+
+        assert_eq!(v.lines.len(), 2);
+        assert_eq!(v.lines[0].qty_milli, 2000);
+        assert_eq!(v.lines[0].line_total_cents, 4400);
+        assert_eq!(v.total_cents, 4400 + 1550);
+        assert_eq!(v.item_count_milli, 3000);
+        assert_eq!(v.last_line_id, Some(v.lines[0].line_id));
+    }
+
+    #[test]
+    fn plus_and_minus_never_go_below_one() {
+        let mut sale = CurrentSale::default();
+        let id = sale.add_product(&product(1, 300)).unwrap().lines[0].line_id;
+        assert_eq!(sale.change_qty(id, 1).unwrap().total_cents, 600);
+        assert_eq!(sale.change_qty(id, -1).unwrap().total_cents, 300);
+        let v = sale.change_qty(id, -1).unwrap();
+        assert_eq!(v.lines[0].qty_milli, 1000);
+        assert_eq!(v.total_cents, 300);
+    }
+
+    #[test]
+    fn quantity_has_a_ceiling() {
+        let mut sale = CurrentSale::default();
+        let id = sale.add_product(&product(1, 100)).unwrap().lines[0].line_id;
+        let v = sale.change_qty(id, 5000).unwrap();
+        assert_eq!(v.lines[0].qty_milli, MAX_QTY_MILLI);
+        assert_eq!(v.total_cents, 999 * 100);
+        // Ni con números absurdos se desborda.
+        assert_eq!(
+            sale.change_qty(id, i64::MAX).unwrap().lines[0].qty_milli,
+            MAX_QTY_MILLI
+        );
+        assert_eq!(
+            sale.change_qty(id, i64::MIN).unwrap().lines[0].qty_milli,
+            ONE_UNIT_MILLI
+        );
+    }
+
+    #[test]
+    fn remove_and_undo_put_the_line_back_in_place() {
+        let mut sale = CurrentSale::default();
+        sale.add_product(&product(1, 100)).unwrap();
+        sale.add_product(&product(2, 200)).unwrap();
+        sale.add_product(&product(3, 300)).unwrap();
+        let middle = sale.view().lines[1].line_id;
+
+        let v = sale.remove_line(middle).unwrap();
+        assert_eq!(v.total_cents, 400);
+        assert!(v.can_undo_remove);
+
+        let v = sale.undo_remove().unwrap();
+        assert_eq!(v.total_cents, 600);
+        assert_eq!(v.lines[1].line_id, middle);
+        assert!(!v.can_undo_remove);
+    }
+
+    #[test]
+    fn undo_is_only_for_the_last_action() {
+        let mut sale = CurrentSale::default();
+        let id = sale.add_product(&product(1, 100)).unwrap().lines[0].line_id;
+        sale.remove_line(id).unwrap();
+        sale.add_product(&product(2, 200)).unwrap();
+        let v = sale.undo_remove().unwrap();
+        assert_eq!(v.lines.len(), 1);
+        assert_eq!(v.total_cents, 200);
+    }
+
+    #[test]
+    fn unknown_line_gives_a_friendly_error() {
+        let mut sale = CurrentSale::default();
+        assert!(sale.change_qty(99, 1).is_err());
+        assert!(sale.remove_line(99).is_err());
+    }
+
+    #[test]
+    fn line_total_rounds_to_the_cent() {
+        assert_eq!(line_total(1550, 1000), 1550);
+        assert_eq!(line_total(1550, 3000), 4650);
+        // Para cuando haya productos por kilo: 0.333 kg a $100.00 = $33.30
+        assert_eq!(line_total(10000, 333), 3330);
+        // 0.005 kg a $1.00 = 0.5 centavos → 1 centavo
+        assert_eq!(line_total(100, 5), 1);
+    }
+
+    #[test]
+    fn clear_empties_the_sale_but_keeps_new_line_ids_unique() {
+        let mut sale = CurrentSale::default();
+        let first = sale.add_product(&product(1, 100)).unwrap().lines[0].line_id;
+        sale.clear();
+        assert!(sale.view().lines.is_empty());
+        let second = sale.add_product(&product(1, 100)).unwrap().lines[0].line_id;
+        assert_ne!(first, second);
+    }
+}

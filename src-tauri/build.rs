@@ -3,7 +3,18 @@ fn main() {
     // permiso explícito en `capabilities/`. Así la ventana de WhatsApp Web
     // (que se agregará después) no podrá llamar a ningún comando.
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
-        tauri_build::AppManifest::new().commands(&["app_status", "find_product_by_barcode"]),
+        tauri_build::AppManifest::new().commands(&[
+            "app_status",
+            "current_sale",
+            "sale_add_barcode",
+            "sale_add_product",
+            "sale_change_qty",
+            "sale_remove_line",
+            "sale_undo_remove",
+            "search_products",
+            "load_demo_catalog",
+            "remove_demo_catalog",
+        ]),
     ))
     .expect("no se pudo preparar la compilación de Tauri");
 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sale-change-qty"
+description = "Enables the sale_change_qty command without any pre-configured scope."
+commands.allow = ["sale_change_qty"]
+
+[[permission]]
+identifier = "deny-sale-change-qty"
+description = "Denies the sale_change_qty command without any pre-configured scope."
+commands.deny = ["sale_change_qty"]
