@@ -27,6 +27,8 @@ thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tracing-appender = "0.2"
+calamine = { version = "0.40", default-features = false }
+csv = "1"
 
 [profile.release]
 # Instalador más chico para la PC de la tienda.

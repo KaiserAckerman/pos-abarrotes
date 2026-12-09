@@ -9,3 +9,6 @@
 *.icns binary
 *.woff binary
 *.woff2 binary
+*.xlsx binary
+# CSV de ejemplo: se guarda tal cual lo deja Excel (Windows-1252 y CRLF).
+docs/ejemplos/*.csv binary

@@ -6,6 +6,7 @@ Productos **inventados** para probar la pantalla de venta sin lector ni catálog
 - Los códigos son EAN-13 válidos con el prefijo GS1 **200**, reservado para uso interno de las tiendas: ningún producto real los trae, así que no chocan con el catálogo real.
 - Para probar sin lector: escribe el código y da Enter, o escribe parte del nombre (por ejemplo "refresco" o "azucar") y toca el producto.
 - La lista vive en `src-tauri/src/modules/inventory/demo.rs`.
+- Para probar **Productos → Cargar desde Excel** hay archivos de ejemplo aparte en [`docs/ejemplos/`](ejemplos/README.md).
 
 | Código | Producto | Categoría | Precio |
 |---|---|---|---:|

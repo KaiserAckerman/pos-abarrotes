@@ -25,6 +25,8 @@
     "allow-catalog-create",
     "allow-catalog-update",
     "allow-catalog-deactivate",
+    "allow-catalog-import-preview",
+    "allow-catalog-import",
     "allow-quick-products",
     "allow-stock-receive",
     "allow-stock-correct",

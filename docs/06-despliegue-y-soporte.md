@@ -66,5 +66,5 @@ Configuración en la PC de la tienda:
 
 ## Carga inicial de datos
 
-- Pantalla de **importación desde CSV/Excel** (código, nombre, categoría, precio, costo, existencia) para preparar el catálogo desde casa.
+- **Productos → Cargar desde Excel** (etapa 1.6, D29): lee un archivo de Excel (.xlsx) o CSV con las columnas Nombre y Precio (obligatorias) y Código, Categoría, Costo, Existencia, Unidad y Mínimo (opcionales). Primero muestra qué productos son nuevos, cuáles ya estaban y qué renglones tienen problemas; solo guarda al confirmar, con respaldo antes. Así el catálogo se prepara desde casa. Archivos de ejemplo en `docs/ejemplos/`.
 - Alternativa: el modo **"Alta rápida"** con el lector, producto por producto, en la tienda.
