@@ -50,9 +50,15 @@
 
 ## Flujo de cobro en efectivo
 
-1. Botón **Efectivo** → teclado numérico con atajos de billetes ($20, $50, $100, $200, $500) y "Exacto".
-2. Se muestra el **cambio** en grande.
-3. Botón **Terminar venta** → sonido de confirmación → la pantalla queda lista para la siguiente venta.
+1. Botón **Efectivo** → diálogo "¿Con cuánto te pagaron?" con teclado numérico en pantalla y atajos de billetes ($20, $50, $100, $200, $500) y "Exacto". Tocar un billete pone esa cantidad (no la suma). Si no alcanza, dice en rojo "Falta $X" y "Ver cambio" queda apagado.
+2. **Ver cambio** → "Entrega de cambio" en grande (96 px), con lo recibido y el total abajo. "Corregir" regresa al paso 1.
+3. Botón **Terminar venta** → sonido de confirmación → aviso grande "Venta terminada" un momento → la pantalla queda lista para la siguiente venta, y el cambio de la venta anterior se queda a la vista en el panel derecho hasta escanear el siguiente producto.
+
+Mientras el diálogo está abierto, el lector no agrega productos y el teclado de la PC no captura dinero (para que un escaneo accidental no cobre). Escape cierra el diálogo.
+
+**Cancelar venta** (rojo) pide confirmar: "¿Seguro que quieres cancelar esta venta de $X? Se quitarán todos los productos."
+
+**Venta a medias:** si se fue la luz o se cerró el programa con productos en la venta, al abrir aparecen como estaban, con un aviso azul "Se recuperó la venta que había quedado a medias" (D24).
 
 ## Acceso
 

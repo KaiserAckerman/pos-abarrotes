@@ -29,8 +29,17 @@ pub fn run() {
                 tracing::error!(error = ?e, "no se pudo abrir la base de datos");
                 e
             })?;
+            // Si el programa se cerró (o se fue la luz) con una venta a medias,
+            // se recupera tal como estaba (D24).
+            let pending = {
+                let conn = database.conn.lock().expect("base de datos recién abierta");
+                modules::sales::draft::load(&conn)?
+            };
+            if !pending.is_empty() {
+                tracing::info!(lines = pending.lines().len(), "venta a medias recuperada");
+            }
             app.manage(database);
-            app.manage(commands::SaleState::default());
+            app.manage(commands::SaleState(std::sync::Mutex::new(pending)));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -41,6 +50,8 @@ pub fn run() {
             commands::sale_change_qty,
             commands::sale_remove_line,
             commands::sale_undo_remove,
+            commands::sale_cancel,
+            commands::sale_pay_cash,
             commands::search_products,
             commands::load_demo_catalog,
             commands::remove_demo_catalog,

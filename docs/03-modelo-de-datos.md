@@ -52,7 +52,8 @@ Bitácora de todo cambio de inventario. `products.stock_milli` es la suma de est
 | note | TEXT NULL | |
 | created_at | TEXT | |
 
-### `cash_sessions` (turnos / corte de caja)
+### `cash_sessions` (caja del día / corte de caja)
+Un corte por día (D25). Solo puede haber una abierta (`closed_at` vacío): la primera venta la abre sola y el corte (etapa 1.5) la cierra.
 | Columna | Tipo | Notas |
 |---|---|---|
 | id | INTEGER PK | |
@@ -66,7 +67,7 @@ Bitácora de todo cambio de inventario. `products.stock_milli` es la suma de est
 | Columna | Tipo | Notas |
 |---|---|---|
 | id | INTEGER PK | |
-| folio | TEXT | Número legible por día o consecutivo |
+| folio | TEXT | Consecutivo (1, 2, 3…), único, no se reinicia (D25) |
 | cash_session_id | INTEGER FK | |
 | status | TEXT | `open` \| `completed` \| `cancelled` |
 | subtotal_cents / total_cents | INTEGER | |
@@ -127,6 +128,17 @@ Una venta puede tener **varios pagos** (efectivo + tarjeta, y más adelante fiad
 | copies | INTEGER | |
 | color | INTEGER | 0/1 |
 | received_at / printed_at | TEXT | |
+
+### `draft_sale_lines` (venta en curso, tabla de trabajo)
+Copia del ticket que se está armando, para recuperarlo si se va la luz (D24). Se reescribe completa en cada cambio y se vacía al cobrar (en la misma transacción) o al cancelar. **Es la única tabla de ventas cuyos renglones sí se borran**, porque no es un registro: lo que se cobra queda en `sales` y `sale_items`.
+| Columna | Tipo | Notas |
+|---|---|---|
+| line_id | INTEGER PK | Id del renglón dentro de la venta en curso |
+| position | INTEGER | Orden en el ticket |
+| product_id | INTEGER FK | |
+| name / unit | TEXT | Copia al momento de agregarlo |
+| unit_price_cents | INTEGER | Precio al momento de agregarlo |
+| qty_milli | INTEGER | |
 
 ### `settings`
 Clave-valor para configuración y feature flags.

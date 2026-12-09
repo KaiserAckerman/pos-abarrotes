@@ -51,7 +51,10 @@
         class="tab"
         class:active={current === tab.id}
         aria-current={current === tab.id ? "page" : undefined}
-        onclick={() => (current = tab.id)}
+        onclick={() => {
+          current = tab.id;
+          if (tab.id === "settings") refreshStatus();
+        }}
       >
         <Icon name={tab.icon} />
         <span>{tab.label}</span>
@@ -68,7 +71,7 @@
 
   <main class="content">
     {#if current === "sale"}
-      <SaleScreen />
+      <SaleScreen soundVolume={status?.soundVolume ?? 70} onSaleDone={refreshStatus} />
     {:else if current === "products"}
       <PlaceholderScreen title="Productos" icon="package" phase="la fase 1" />
     {:else if current === "printing"}
