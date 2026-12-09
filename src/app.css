@@ -79,7 +79,7 @@ button {
   background: var(--color-warning-bg);
   color: var(--color-warning-ink);
 }
-.infobar :global(svg) {
+.infobar svg {
   color: var(--color-warning-icon);
 }
 

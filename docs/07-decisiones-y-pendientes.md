@@ -26,6 +26,7 @@
 | D18 | 2026-12-08 | Migraciones con **`rusqlite_migration`** (archivos SQL en `src-tauri/migrations/`, versión en `PRAGMA user_version`) | Más ligera que `refinery`, sin tabla extra; las migraciones se prueban en `cargo test` |
 | D19 | 2026-12-08 | Repositorio **público** con licencia MIT, sin secretos ni datos reales | Sirve de portafolio y permite que el actualizador descargue los releases del mismo repo |
 | D20 | 2026-12-08 | Los comandos de Rust se declaran en `build.rs` y cada ventana necesita permiso explícito en `capabilities/` | La futura ventana de WhatsApp Web no tendrá acceso a ningún comando |
+| D21 | 2026-12-08 | El avance se lleva en **`docs/ESTADO.md`** (fases, etapa actual, siguientes pasos, historial) y se actualiza al final de cada sesión de trabajo. `CLAUDE.md` en la raíz resume reglas y comandos para Claude Code | Saber en qué va el desarrollo sin leer todo el código ni el historial de PRs |
 
 ## Ideas reservadas (no se construyen hasta hablarlo con el dueño)
 
@@ -64,4 +65,4 @@
 2. Fase 0.5: prueba de tareas con el prototipo v2 frente a los usuarios, y decidir tú o usted.
 3. Fase 0.5: prueba de concepto de WhatsApp Web dentro de Tauri (descargas a la carpeta de impresiones, sesión persistente).
 4. ~~Crear el repositorio con la estructura de `02-arquitectura.md`~~ Hecho: proyecto base con base de datos y migraciones iniciales.
-5. Fase 1: pantalla de venta completa (agregar partidas, cobrar en efectivo, cerrar venta en una transacción).
+5. Fase 1: seguir las etapas de `ESTADO.md`, empezando por la 1.1 (venta en curso). Pantalla de venta completa (agregar partidas, cobrar en efectivo, cerrar venta en una transacción).
