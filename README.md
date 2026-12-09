@@ -187,6 +187,7 @@ Todas las decisiones están en [docs/07-decisiones-y-pendientes.md](docs/07-deci
 | `npm` o `cargo` *no se reconoce como un comando* | Cierra y vuelve a abrir PowerShell. Si sigue, reinicia la computadora. |
 | `Port 1420 is already in use` | Ya hay otra copia abierta. Ciérrala, o cierra todas las ventanas de PowerShell y vuelve a intentar. |
 | La primera compilación tarda mucho | Es normal. Las siguientes son rápidas. |
+| `git pull` dice *Your local changes to the following files would be overwritten* | Si no cambiaste esos archivos a mano, descarta esos cambios con `git restore .` y vuelve a correr `git pull`. |
 
 ## Licencia
 
