@@ -76,6 +76,15 @@ Mientras el diálogo está abierto, el lector no agrega productos y el teclado d
 - **Cancelar esta venta** pide confirmar con el folio y el total, y el motivo con botones ("Me equivoqué al cobrar", "El cliente regresó los productos", "Otro motivo"). Al cancelar avisa que los productos regresaron al inventario y cuánto hay que devolver si aplica. Nada se borra (D27).
 - Mientras está abierta esta pantalla, el lector no agrega nada a la venta en curso. **Regresar a Vender** (o Esc) vuelve a la venta tal como estaba.
 
+## Pantalla Caja (corte de caja)
+
+- Pestaña **Caja** (D28). Arriba dice desde cuándo está abierta la caja y la cuenta de lo que **debe haber**: fondo de caja (con botón **Cambiar**), ventas en efectivo, dinero que se metió y dinero que se sacó; abajo, en grande, **Debe haber en la caja**. Las ventas canceladas no cuentan y se dice cuántas hay.
+- A la derecha, el botón verde grande **Hacer corte de caja** y los botones **Meter dinero** y **Sacar dinero** (cantidad con el teclado numérico y "¿Para qué?" opcional con botones de sugerencia o una nota). Lo que se metió o sacó se lista abajo con su hora y **Cancelar** (con confirmación; queda tachado, no se borra).
+- **Fondo de caja:** teclado numérico y un botón que alterna entre "Solo para hoy" y "Usar este fondo todos los días". Si no se deja fondo, se queda en $0.00.
+- **Corte:** 1) se ve la cuenta de lo que debe haber y "Cuenta el efectivo de la caja. ¿Cuánto hay?" con el teclado numérico; 2) **Ver diferencia** muestra lo que debía haber, lo contado y, en grande, "La caja cuadra" (verde), "Sobran $X" (azul) o "Faltan $X" (rojo), con una nota opcional; 3) **Hacer corte** pide confirmar y aclara que después ya no se pueden cancelar las ventas de esa caja; 4) "Corte hecho" con el resumen y el aviso de que se guardó el respaldo.
+- Si hay una venta en curso en Vender, el corte no se hace y se pide terminarla o cancelarla primero.
+- Abajo, **Cortes anteriores** (los últimos 10): día, ventas, lo que debía haber, lo que se contó y si cuadró, sobró o faltó.
+
 ## Acceso
 
 - El programa abre directo en la pantalla **Vender**. No hay selección de usuario ni PIN.

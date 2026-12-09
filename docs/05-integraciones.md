@@ -59,7 +59,7 @@
 
 ## Respaldos
 
-- **Cuándo:** diario (al abrir el programa, si no hay respaldo del día), al cerrar caja y antes de cada actualización o migración.
+- **Cuándo:** diario (al abrir el programa, si no hay respaldo del día), al cerrar caja y antes de cada actualización o migración. Ya están el de antes de migrar (1.0) y el de al cerrar caja (1.5, `backups/pos-corte-*.db`); falta el diario, la copia a la carpeta sincronizada y la retención.
 - **Cómo:** `VACUUM INTO` o la API de backup de SQLite hacia un archivo con fecha.
 - **Dónde:** carpeta local de respaldos y una carpeta sincronizada por Google Drive para escritorio, así la copia sube a la nube sin programar OAuth.
 - **Retención:** últimos 30 diarios más uno mensual (configurable).

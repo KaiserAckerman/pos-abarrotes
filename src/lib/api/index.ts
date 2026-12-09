@@ -15,7 +15,7 @@ export interface AppStatus {
   soundVolume: number;
 }
 
-/** Resumen de la caja abierta; el corte de caja llega en la etapa 1.5. */
+/** Resumen de la caja abierta (Configuración). El detalle y el corte están en la pantalla Caja. */
 export interface DaySummary {
   /** Cuándo se abrió la caja (ISO 8601 UTC); null si aún no hay ventas. */
   openedAt: string | null;
@@ -274,4 +274,87 @@ export function saleDetail(saleId: number): Promise<SaleDetail> {
 /** Cancela una venta ya cobrada: no borra nada y regresa el inventario. */
 export function saleCancelCompleted(saleId: number, reason: string): Promise<SaleDetail> {
   return invoke<SaleDetail>("sale_cancel_completed", { saleId, reason });
+}
+
+// ---- Caja y corte (etapa 1.5) ----
+
+/** Una entrada o salida de efectivo de la caja. */
+export interface CashMovement {
+  id: number;
+  kind: "in" | "out";
+  amountCents: number;
+  note: string | null;
+  /** ISO 8601 UTC. */
+  createdAt: string;
+  /** Se canceló por error: ya no cuenta. */
+  cancelled: boolean;
+}
+
+/** Cuentas de una caja. El esperado lo calcula Rust. */
+export interface CashTotals {
+  saleCount: number;
+  totalCents: number;
+  cancelledCount: number;
+  openingCashCents: number;
+  /** Efectivo de las ventas, ya sin el cambio. */
+  cashSalesCents: number;
+  cashInCents: number;
+  cashOutCents: number;
+  /** Fondo + ventas en efectivo + entradas − salidas. */
+  expectedCashCents: number;
+}
+
+export interface OpenCash {
+  id: number;
+  openedAt: string;
+  totals: CashTotals;
+  movements: CashMovement[];
+}
+
+/** Un corte ya hecho. */
+export interface Closing {
+  id: number;
+  openedAt: string;
+  closedAt: string;
+  totals: CashTotals;
+  countedCashCents: number;
+  /** Contado − esperado: positiva sobra, negativa falta. */
+  differenceCents: number;
+  note: string | null;
+}
+
+export interface CashOverview {
+  /** null si no hay caja abierta (no ha habido ventas desde el último corte). */
+  open: OpenCash | null;
+  /** Fondo con el que empieza cada caja nueva. */
+  defaultFloatCents: number;
+  recentClosings: Closing[];
+}
+
+export interface CloseResult {
+  closing: Closing;
+  /** Se guardó el respaldo de la base al cerrar la caja. */
+  backedUp: boolean;
+}
+
+export function cashOverview(): Promise<CashOverview> {
+  return invoke<CashOverview>("cash_overview");
+}
+
+/** Fondo de la caja de hoy; con `everyDay`, también el de los días siguientes. */
+export function cashSetOpening(amountCents: number, everyDay: boolean): Promise<CashOverview> {
+  return invoke<CashOverview>("cash_set_opening", { amountCents, everyDay });
+}
+
+export function cashAddMovement(kind: CashMovement["kind"], amountCents: number, note: string): Promise<CashOverview> {
+  return invoke<CashOverview>("cash_add_movement", { kind, amountCents, note });
+}
+
+export function cashCancelMovement(movementId: number): Promise<CashOverview> {
+  return invoke<CashOverview>("cash_cancel_movement", { movementId });
+}
+
+/** "Hacer corte" (ya confirmado): cierra la caja con lo contado. */
+export function cashClose(countedCashCents: number, note: string): Promise<CloseResult> {
+  return invoke<CloseResult>("cash_close", { countedCashCents, note });
 }

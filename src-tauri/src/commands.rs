@@ -10,6 +10,7 @@ use tauri::State;
 use crate::db::{self, Db};
 use crate::error::{AppError, AppResult};
 use crate::modules::sales::checkout::{self, DaySummary, Receipt};
+use crate::modules::sales::closing::{self, CashOverview, Closing};
 use crate::modules::sales::history::{self, SaleDetail, SaleSummary};
 use crate::modules::sales::{draft, CurrentSale, SaleView};
 use crate::modules::inventory::catalog::{self, Category, ProductDetail, ProductInput, ProductList};
@@ -278,4 +279,78 @@ pub fn sale_detail(db: State<'_, Db>, sale_id: i64) -> AppResult<SaleDetail> {
 #[tauri::command]
 pub fn sale_cancel_completed(db: State<'_, Db>, sale_id: i64, reason: String) -> AppResult<SaleDetail> {
     history::cancel(&mut *lock(&db)?, sale_id, &reason)
+}
+
+/// Pantalla Caja: la caja abierta con sus cuentas, el fondo de cada día y
+/// los últimos cortes.
+#[tauri::command]
+pub fn cash_overview(db: State<'_, Db>) -> AppResult<CashOverview> {
+    closing::overview(&*lock(&db)?)
+}
+
+/// Cambia el fondo de la caja de hoy (y, si se pide, el de cada día).
+#[tauri::command]
+pub fn cash_set_opening(db: State<'_, Db>, amount_cents: i64, every_day: bool) -> AppResult<CashOverview> {
+    let mut conn = lock(&db)?;
+    closing::set_opening(&mut conn, amount_cents, every_day)?;
+    closing::overview(&conn)
+}
+
+/// Registra una entrada (`in`) o salida (`out`) de efectivo.
+#[tauri::command]
+pub fn cash_add_movement(db: State<'_, Db>, kind: String, amount_cents: i64, note: String) -> AppResult<CashOverview> {
+    let mut conn = lock(&db)?;
+    closing::add_movement(&mut conn, &kind, amount_cents, &note)?;
+    closing::overview(&conn)
+}
+
+/// Cancela una entrada o salida capturada por error (confirmado en la interfaz).
+#[tauri::command]
+pub fn cash_cancel_movement(db: State<'_, Db>, movement_id: i64) -> AppResult<CashOverview> {
+    let conn = lock(&db)?;
+    closing::cancel_movement(&conn, movement_id)?;
+    closing::overview(&conn)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloseResult {
+    pub closing: Closing,
+    /// `true` si se guardó el respaldo de la base al cerrar la caja.
+    pub backed_up: bool,
+}
+
+/// "Hacer corte" (ya confirmado): cierra la caja con lo contado y luego
+/// guarda un respaldo de la base. Si el respaldo falla, el corte se queda
+/// hecho y la interfaz avisa.
+#[tauri::command]
+pub fn cash_close(
+    db: State<'_, Db>,
+    sale: State<'_, SaleState>,
+    counted_cash_cents: i64,
+    note: String,
+) -> AppResult<CloseResult> {
+    // Orden de candados: primero la venta, luego la base.
+    let current = lock_sale(&sale)?;
+    if !current.is_empty() {
+        return Err(AppError::User(
+            "Hay una venta en curso en Vender. Termínala o cancélala antes de hacer el corte.".into(),
+        ));
+    }
+    let mut conn = lock(&db)?;
+    let closing = closing::close(&mut conn, counted_cash_cents, &note)?;
+    let backed_up = match db.path.parent() {
+        Some(dir) => match db::backup_to(&conn, &dir.join("backups"), "corte") {
+            Ok(file) => {
+                tracing::info!(?file, "respaldo al cerrar caja");
+                true
+            }
+            Err(e) => {
+                tracing::error!(error = ?e, "no se pudo respaldar al cerrar caja");
+                false
+            }
+        },
+        None => false,
+    };
+    Ok(CloseResult { closing, backed_up })
 }

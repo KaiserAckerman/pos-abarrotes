@@ -4,7 +4,7 @@
 
 **Última actualización:** 2026-12-09
 **Versión del código:** 0.1.0 (sin publicar)
-**Etapa actual:** Fase 1, etapa **1.5 · Corte de caja** (siguiente por construir). La 1.4 (Inventario) está en revisión: falta que el dueño la pruebe en Windows.
+**Etapa actual:** Fase 1, etapa **1.6 · Carga inicial** (siguiente por construir). La 1.5 (Corte de caja) está en revisión: falta que el dueño la pruebe en Windows. La 1.4 ya se probó y quedó bien.
 
 ## Fases y etapas
 
@@ -28,9 +28,9 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 - [x] **1.2 Cobro en efectivo y cierre de venta.** Diálogo de efectivo en dos pasos (cuánto pagaron con teclado numérico, billetes y "Exacto"; luego el cambio en grande). "Terminar venta" guarda venta + partidas + pago + movimientos de inventario y vacía el ticket guardado en **una** transacción. Caja del día que se abre sola con la primera venta (D25) y resumen en Configuración. La venta en curso se guarda en la base en cada cambio y se recupera al abrir tras un apagón (D24). Cancelar venta con confirmación. Sonidos de escaneo, código no registrado y venta terminada. (PR #5)
 - [x] **1.3 Productos.** Pantalla Productos (módulo `inventory/catalog.rs`): lista con búsqueda, alta, edición, "Alta rápida" con el lector (y "Dar de alta" desde el aviso de Vender), cambio de precio con confirmación, quitar producto con confirmación (se desactiva, no se borra) y botones rápidos de productos sin código en Vender (D26). Existencia inicial solo al dar de alta. (PR #6)
 - [x] **1.4 Inventario.** Módulo `inventory/stock.rs`: "Llegó mercancía" (`purchase`) y "Corregir existencia" (se captura lo contado, Rust guarda la diferencia como `adjustment` con motivo), movimientos recientes en el formulario de producto y filtro "Se están acabando" en Productos. Módulo `sales/history.rs`: "Ventas de hoy" en Vender con detalle de cada venta y "Cancelar esta venta" con confirmación y motivo (regresa el inventario con `sale_cancel`, no borra nada, solo ventas de la caja abierta). La caja del día ya no cuenta las canceladas (D27). Migración 0004 (índice). (PR #7)
-- [ ] **1.5 Corte de caja.** Uno por día, en la noche (D25). Ya existe la caja del día (se abre sola con la primera venta; ver `sales/checkout.rs`). Falta: botón "Hacer corte" con confirmación, capturar el efectivo contado, comparar con el esperado (fondo + efectivo cobrado), cerrar la caja (`closed_at`) y respaldo al cerrar. Antes, preguntar al dueño cómo lo hace hoy: fondo de caja, retiros durante el día y qué anota.
+- [x] **1.5 Corte de caja.** Pestaña **Caja** (módulo `sales/closing.rs`): cuánto debe haber (fondo + ventas en efectivo + dinero que se metió − dinero que se sacó), botón "Hacer corte de caja" en pasos (contar con teclado numérico, ver si cuadra, sobra o falta, nota opcional, confirmar), cierre de la caja en una transacción y respaldo de la base al cerrar. Fondo de caja (solo hoy o todos los días) y "Meter dinero" / "Sacar dinero" opcionales, con cancelación sin borrar. Cortes anteriores. Un corte hecho no se puede cambiar. Migración 0005 (D28). (PR #8)
 - [ ] **1.6 Carga inicial.** Importar el catálogo desde CSV/Excel (código, nombre, categoría, precio, costo, existencia).
-- [~] **1.7 Respaldos automáticos.** Ya hay respaldo antes de migrar (1.0). Falta: respaldo diario, al cerrar caja, copia a la carpeta sincronizada y restaurar desde Configuración (confirmación doble).
+- [~] **1.7 Respaldos automáticos.** Ya hay respaldo antes de migrar (1.0) y al cerrar caja (1.5). Falta: respaldo diario, copia a la carpeta sincronizada, borrar los respaldos viejos (retención) y restaurar desde Configuración (confirmación doble).
 - [ ] **1.8 Actualizaciones.** `tauri-plugin-updater` firmado, GitHub Actions que publica el instalador al crear una etiqueta `vX.Y.Z`, botón "Buscar actualizaciones" (nunca con una venta abierta).
 - [ ] **1.9 Puesta en marcha.** Prueba con los usuarios, instalador en la PC de la tienda, carga del catálogo real (fuera del repo), **quitar los productos de prueba** desde Configuración. Versión 1.0.0.
 
@@ -54,17 +54,20 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 
 ## Siguientes pasos
 
-1. **Probar la 1.4 en Windows** con la lista de pruebas del PR #7 (llegó mercancía, corregir existencia, movimientos, "Se están acabando", "Ventas de hoy" y cancelar una venta cobrada). Lo que salga se corrige antes de seguir.
-2. **Corte de caja (1.5):** antes de programarlo, preguntar al dueño cómo hace hoy el corte: fondo de caja, si saca dinero durante el día (retiros) y qué anota. Ya existe la caja del día y `day_summary` (ventas, total, efectivo y canceladas). Falta: botón "Hacer corte" con confirmación, capturar el efectivo contado, compararlo con el esperado, cerrar la caja (`closed_at`, `counted_cash_cents`, `expected_cash_cents`) y respaldo al cerrar. Al cerrar la caja, sus ventas ya no se pueden cancelar (D27); eso ya está programado.
-3. **Poner precio a los servicios** (Copia, Impresión, Escaneo) desde Productos cuando el dueño diga sus precios. Hoy dicen "Sin precio" y con total $0 no se puede cobrar.
-4. **Productos por kilo:** hoy `+ / −` suma o resta 1 kg. Hace falta capturar el peso con el teclado numérico (se puede reusar el de `CashDialog.svelte`). El cálculo en Rust ya redondea al centavo.
-5. En paralelo, fuera del código: prueba de tareas con la maqueta y la decisión de tú o usted (los textos nuevos están en tú).
-6. Pendientes menores de interfaz: el precio y las cantidades de inventario se escriben con el teclado de la PC; si a los usuarios se les dificulta, usar el teclado numérico en pantalla. "Ventas de hoy" muestra solo la caja abierta; ver ventas de días anteriores queda para Reportes (fase 4).
+1. **Probar la 1.5 en Windows** con la lista de pruebas del PR #8 (pestaña Caja, fondo, meter y sacar dinero, cancelar un movimiento, hacer el corte con diferencia, que la siguiente venta abra caja nueva y que las ventas de una caja cerrada ya no se cancelen). Lo que salga se corrige antes de seguir.
+2. **Preguntar al dueño cómo hace hoy el corte** (fondo, si saca dinero durante el día y qué anota). El programa ya lo permite todo como opcional (D28); con la respuesta se ajustan textos, el fondo de cada día y las sugerencias de "Sacar dinero" (hoy: "Pago a proveedor", "Gasto de la tienda", "Retiro de dinero"; en "Meter dinero": "Cambio para la caja"). Si no deja fondo ni saca dinero, se pueden esconder esos botones.
+3. **Carga inicial (1.6):** importar el catálogo desde CSV/Excel (código, nombre, categoría, precio, costo, existencia). La existencia debe entrar como movimiento `initial` (ver `inventory/catalog.rs`).
+4. **Poner precio a los servicios** (Copia, Impresión, Escaneo) desde Productos cuando el dueño diga sus precios. Hoy dicen "Sin precio" y con total $0 no se puede cobrar.
+5. **Productos por kilo:** hoy `+ / −` suma o resta 1 kg. Hace falta capturar el peso con el teclado numérico; ya existe `components/MoneyPad.svelte` como base (para kilos haría falta una variante con 3 decimales).
+6. En paralelo, fuera del código: prueba de tareas con la maqueta y la decisión de tú o usted (los textos nuevos están en tú).
+7. Pendientes menores: el corte no imprime nada (no hay impresora de tickets, D12). Ver cortes de más de 10 días atrás queda para Reportes (fase 4). Los respaldos del corte se acumulan en `backups/`; la retención llega con la 1.7.
 
 Notas técnicas para quien siga:
 - Todo comando que cambie la venta en curso pasa por `update_sale()` en `commands.rs`: cambia una copia, la guarda en `draft_sale_lines` y solo entonces la da por hecha. Orden de candados: primero la venta, luego la base.
 - Las existencias pueden quedar negativas mientras no haya inventario real (se descuentan igual al vender). "Corregir existencia" las arregla.
 - Todo cambio de existencia pasa por `stock::record()` (movimiento + `stock_milli` en la misma transacción). El cobro (`checkout.rs`) todavía escribe su movimiento `sale` directo; si se toca, conviene usar `record()`.
+- Caja y corte (D28): el esperado lo calcula `closing::totals()` y se guarda al cerrar en `expected_cash_cents`; los cortes viejos muestran lo guardado, no lo recalculado. La migración 0005 tiene triggers que impiden cambiar o borrar una caja cerrada. `cash_close` en `commands.rs` revisa que no haya venta en curso (candado de la venta primero) y hace el respaldo después del commit. El fondo de cada caja nueva sale de `settings.cash.default_float_cents` (en `ensure_open_session`).
+- El teclado numérico de dinero está en `components/MoneyPad.svelte` (lo usan Caja y el corte). `CashDialog.svelte` todavía tiene su propia copia; se puede pasar a `MoneyPad` cuando se toque.
 - Los productos nunca se borran desde Productos: `catalog::deactivate` pone `active = 0` y `barcode = NULL` (D26). Los estilos de diálogo de confirmación (`.overlay`, `.dialog`, `.btn-danger-filled`) están en `app.css`.
 
 ## Preguntas abiertas que frenan etapas
@@ -72,7 +75,7 @@ Notas técnicas para quien siga:
 | Pregunta | Frena |
 |---|---|
 | ¿Tú o usted en los textos de la interfaz? | Textos de 1.1 en adelante (se puede avanzar y ajustar después) |
-| ¿Cómo hace hoy el corte el dueño? (fondo de caja, retiros durante el día, qué anota) | Detalles de 1.5 (ya se sabe que es uno por día, D25) |
+| ¿Cómo hace hoy el corte el dueño? (fondo de caja, retiros durante el día, qué anota) | Nada: el corte de 1.5 ya los permite como opcionales (D28). La respuesta solo ajusta textos y sugerencias |
 | Precios de impresiones y copias (B/N, color, por hoja) | Fase 2 (hoy los servicios están en $0) |
 | ¿Basta la confirmación o conviene un PIN solo para Configuración? | Nada por ahora: en 1.3 y 1.4 se usó solo confirmación (cambiar precios, quitar productos, corregir existencia, cancelar ventas cobradas). Si se decide PIN, se agrega encima |
 
@@ -89,3 +92,4 @@ La lista completa de preguntas está en `07-decisiones-y-pendientes.md`.
 | 2026-12-09 | #5 | Etapa 1.2: cobro en efectivo en una transacción, caja del día (D25), venta en curso guardada en la base y recuperada tras un apagón (D24), cancelar venta, sonidos. |
 | 2026-12-09 | #6 | Etapa 1.3: pantalla Productos (lista, búsqueda, alta, edición, alta rápida con el lector, cambio de precio y quitar con confirmación) y botones rápidos en Vender (D26). |
 | 2026-12-09 | #7 | Etapa 1.4: inventario (llegó mercancía, corregir existencia con motivo, movimientos recientes, "Se están acabando") y "Ventas de hoy" con cancelación de ventas cobradas que regresa el inventario sin borrar nada (D27). |
+| 2026-12-09 | #8 | Etapa 1.5: pestaña Caja con corte de caja (debe haber, contado, diferencia y confirmación), fondo y entradas/salidas de efectivo opcionales, cortes anteriores y respaldo al cerrar caja (D28). |

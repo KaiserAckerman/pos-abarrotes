@@ -26,6 +26,25 @@ pub fn sound_volume(conn: &Connection) -> AppResult<i64> {
     Ok(value.and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(70).clamp(0, 100))
 }
 
+/// Fondo con el que se abre cada caja nueva (D28). Si falta o no es
+/// número, 0.
+pub fn default_float_cents(conn: &Connection) -> AppResult<i64> {
+    let value: Option<String> = conn
+        .query_row("SELECT value FROM settings WHERE key = 'cash.default_float_cents'", [], |r| r.get(0))
+        .optional()?;
+    Ok(value.and_then(|v| v.trim().parse::<i64>().ok()).unwrap_or(0).max(0))
+}
+
+/// Guarda el fondo de cada día.
+pub fn set_default_float_cents(conn: &Connection, cents: i64) -> AppResult<()> {
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES ('cash.default_float_cents', ?1)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [cents.to_string()],
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

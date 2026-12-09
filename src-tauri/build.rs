@@ -29,6 +29,11 @@ fn main() {
             "sales_today",
             "sale_detail",
             "sale_cancel_completed",
+            "cash_overview",
+            "cash_set_opening",
+            "cash_add_movement",
+            "cash_cancel_movement",
+            "cash_close",
         ]),
     ))
     .expect("no se pudo preparar la compilación de Tauri");
