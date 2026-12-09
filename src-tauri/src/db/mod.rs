@@ -7,7 +7,6 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::Connection;
 use rusqlite_migration::{Migrations, M};
@@ -78,15 +77,25 @@ pub fn latest_version() -> i64 {
     MIGRATION_FILES.len() as i64
 }
 
-/// Copia consistente de la base con `VACUUM INTO`. Devuelve la ruta del respaldo.
+/// Aplica las migraciones pendientes (se usa al abrir y después de
+/// restaurar un respaldo de una versión anterior).
+pub fn migrate(conn: &mut Connection) -> AppResult<()> {
+    MIGRATIONS.to_latest(conn)?;
+    Ok(())
+}
+
+/// Copia consistente de la base con `VACUUM INTO`, con la fecha y hora de la
+/// PC en el nombre: `pos-<motivo>-AAAA-MM-DD-HHMMSS.db` (ver
+/// `modules::backup`). Devuelve la ruta del respaldo. Si en el mismo segundo
+/// ya se hizo uno con el mismo motivo, devuelve ese.
 pub fn backup_to(conn: &Connection, dir: &Path, label: &str) -> AppResult<PathBuf> {
     std::fs::create_dir_all(dir)?;
-    let secs = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or_default();
-    let file = dir.join(format!("pos-{label}-{secs}.db"));
-    conn.execute("VACUUM INTO ?1", [file.to_string_lossy()])?;
+    let stamp: String =
+        conn.query_row("SELECT strftime('%Y-%m-%d-%H%M%S', 'now', 'localtime')", [], |r| r.get(0))?;
+    let file = dir.join(format!("pos-{label}-{stamp}.db"));
+    if !file.exists() {
+        conn.execute("VACUUM INTO ?1", [file.to_string_lossy()])?;
+    }
     Ok(file)
 }
 

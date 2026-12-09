@@ -36,3 +36,6 @@ Notas de cada versión en español sencillo.
 - Botones "Meter dinero" y "Sacar dinero" para anotar el efectivo que entra o sale de la caja sin ser venta (por ejemplo, pagarle a un proveedor). Si uno se anotó por error, se cancela y queda tachado.
 - La pestaña Caja muestra los últimos 10 cortes: cuánto debía haber, cuánto se contó y si cuadró.
 - Productos: botón "Cargar desde Excel" para dar de alta muchos productos de una vez desde un archivo de Excel o CSV. Antes de guardar se ve cuántos productos son nuevos, cuántos ya estaban (a esos solo se les actualiza el nombre y el precio) y qué renglones tienen algún problema y por qué. Antes de cargar se guarda un respaldo de la información.
+- Respaldos automáticos: el programa guarda una copia de toda la información cada día al abrirse, además de la del corte de caja. Los respaldos viejos se borran solos: quedan los últimos 30 días y uno de cada mes.
+- Configuración → Respaldos: muestra cuándo fue el último respaldo, tiene el botón "Hacer respaldo ahora" y deja elegir la carpeta de Google Drive para que cada respaldo también se guarde en la nube. Si la carpeta no está elegida o no se encuentra, aparece un aviso.
+- "Restaurar" un respaldo desde Configuración: pide confirmar dos veces y antes guarda un respaldo de cómo está todo, por si hay que regresar.

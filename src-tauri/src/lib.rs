@@ -40,6 +40,17 @@ pub fn run() {
             }
             app.manage(database);
             app.manage(commands::SaleState(std::sync::Mutex::new(pending)));
+
+            // Respaldo diario (D30): al abrir, y cada media hora por si el
+            // programa se queda abierto de un día para otro. Va en otro hilo
+            // para no hacer esperar la ventana mientras se copia a la nube.
+            let handle = app.handle().clone();
+            std::thread::spawn(move || loop {
+                if let Err(e) = modules::backup::daily_if_needed(&handle.state::<db::Db>()) {
+                    tracing::error!(error = ?e, "no se pudo hacer el respaldo diario");
+                }
+                std::thread::sleep(std::time::Duration::from_secs(30 * 60));
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -75,6 +86,10 @@ pub fn run() {
             commands::cash_add_movement,
             commands::cash_cancel_movement,
             commands::cash_close,
+            commands::backup_overview,
+            commands::backup_now,
+            commands::backup_set_sync_dir,
+            commands::backup_restore,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar el programa");

@@ -406,3 +406,57 @@ export function catalogImportPreview(fileName: string, bytes: number[]): Promise
 export function catalogImport(fileName: string, bytes: number[]): Promise<ImportSummary> {
   return invoke<ImportSummary>("catalog_import", { fileName, bytes });
 }
+
+// --- Respaldos (etapa 1.7, D30) ---
+
+/** Un respaldo guardado en esta PC, en la nube o en las dos. */
+export interface BackupFile {
+  name: string;
+  /** Motivo: "diario", "corte", "manual", "antes-de-migrar", "antes-de-cargar-catalogo", "antes-de-restaurar". */
+  label: string;
+  /** Hora de la PC ("2026-12-09T21:30:05"); los anteriores a la 1.7 traen "Z" (UTC). */
+  takenAt: string;
+  sizeBytes: number;
+  local: boolean;
+  synced: boolean;
+}
+
+export interface BackupOverview {
+  localDir: string;
+  /** Carpeta en la nube elegida, sin la subcarpeta. */
+  syncRoot: string | null;
+  /** Donde se copian: "<carpeta en la nube>\Respaldos POS". */
+  syncDir: string | null;
+  /** false si hay carpeta en la nube pero ahorita no se encuentra. */
+  syncReachable: boolean;
+  backups: BackupFile[];
+  /** Carpetas de Google Drive u OneDrive encontradas en la PC. */
+  suggestions: string[];
+  keepDaily: number;
+}
+
+export interface BackupNowResult {
+  name: string;
+  /** null si no hay carpeta en la nube; false si no se pudo copiar. */
+  copied: boolean | null;
+  overview: BackupOverview;
+}
+
+export function backupOverview(): Promise<BackupOverview> {
+  return invoke<BackupOverview>("backup_overview");
+}
+
+/** "Hacer respaldo ahora". */
+export function backupNow(): Promise<BackupNowResult> {
+  return invoke<BackupNowResult>("backup_now");
+}
+
+/** Elige la carpeta en la nube; vacía deja de copiar. */
+export function backupSetSyncDir(path: string): Promise<BackupOverview> {
+  return invoke<BackupOverview>("backup_set_sync_dir", { path });
+}
+
+/** Restaura un respaldo (ya confirmado dos veces). */
+export function backupRestore(name: string): Promise<BackupFile | null> {
+  return invoke<BackupFile | null>("backup_restore", { name });
+}

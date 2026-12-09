@@ -36,6 +36,10 @@ fn main() {
             "cash_add_movement",
             "cash_cancel_movement",
             "cash_close",
+            "backup_overview",
+            "backup_now",
+            "backup_set_sync_dir",
+            "backup_restore",
         ]),
     ))
     .expect("no se pudo preparar la compilación de Tauri");

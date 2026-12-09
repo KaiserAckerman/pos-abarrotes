@@ -35,6 +35,9 @@
   import lockSimple from "@phosphor-icons/core/assets/regular/lock-simple.svg?raw";
   import coins from "@phosphor-icons/core/assets/regular/coins.svg?raw";
   import fileXls from "@phosphor-icons/core/assets/regular/file-xls.svg?raw";
+  import cloudCheck from "@phosphor-icons/core/assets/regular/cloud-check.svg?raw";
+  import cloudWarning from "@phosphor-icons/core/assets/regular/cloud-warning.svg?raw";
+  import folderSimple from "@phosphor-icons/core/assets/regular/folder-simple.svg?raw";
 
   const icons = {
     "shopping-cart": shoppingCart,
@@ -71,6 +74,9 @@
     "lock-simple": lockSimple,
     coins,
     "file-xls": fileXls,
+    "cloud-check": cloudCheck,
+    "cloud-warning": cloudWarning,
+    "folder-simple": folderSimple,
   } as const;
 
   export type IconName = keyof typeof icons;

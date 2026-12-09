@@ -157,7 +157,7 @@ Copia del ticket que se está armando, para recuperarlo si se va la luz (D24). S
 Clave-valor para configuración y feature flags.
 | Columna | Tipo | Notas |
 |---|---|---|
-| key | TEXT PK | ej. `feature.whatsapp`, `feature.mercadopago`, `printer.default`, `store.name`, `cash.default_float_cents` (fondo de cada caja nueva, D28) |
+| key | TEXT PK | ej. `feature.whatsapp`, `feature.mercadopago`, `printer.default`, `store.name`, `cash.default_float_cents` (fondo de cada caja nueva, D28), `backup.sync_dir` (carpeta en la nube, D30), `backup.keep_daily` (respaldos diarios que se guardan; 30 si falta, D30) |
 | value | TEXT | JSON o texto |
 
 ### Reservadas (no se crean hasta que se active el módulo)
