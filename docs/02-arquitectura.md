@@ -62,7 +62,7 @@ pos-abarrotes/
 │  │  ├─ stores/              # estado (venta actual, settings)
 │  │  ├─ api/                 # wrappers tipados de invoke()
 │  │  ├─ utils/               # formateo de dinero, fechas, sonidos
-│  │  └─ screens/             # Venta, Productos, Impresiones, Reportes, Config
+│  │  └─ screens/             # Venta, Productos, Caja, Impresiones, Reportes, Config
 │  └─ app.css                 # importa design-system/pos-abarrotes/tokens.css
 ├─ src-tauri/
 │  ├─ src/
@@ -91,7 +91,7 @@ pos-abarrotes/
 |---|---|
 | `db` | Conexión SQLite (`rusqlite` con feature `bundled`), modo WAL con `synchronous = FULL` (nada se pierde en un apagón, D24), migraciones al arrancar |
 | `inventory` | Productos y búsqueda (`catalog`), productos de prueba (`demo`), movimientos de stock: entradas, correcciones con motivo e historial (`stock`, D27) |
-| `sales` | Venta en curso (copiada a la base en cada cambio, D24), cálculo de totales, cobro y cierre en una transacción, caja del día (D25), ventas del día y cancelación de ventas cobradas (`history`, D27), corte de caja |
+| `sales` | Venta en curso (copiada a la base en cada cambio, D24), cálculo de totales, cobro y cierre en una transacción, caja del día (D25), ventas del día y cancelación de ventas cobradas (`history`, D27), fondo, entradas/salidas de efectivo y corte de caja (`closing`, D28) |
 | `printing` | Listar impresoras, imprimir PDF/imágenes, contar páginas, limpieza de archivos viejos |
 | `scanner` | Escanear a PDF desde la multifuncional (WIA o NAPS2) |
 | `whatsapp` | Abrir WhatsApp Web en un webview e interceptar descargas hacia la bandeja de impresión |

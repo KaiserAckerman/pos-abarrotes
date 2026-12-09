@@ -10,10 +10,12 @@
 //! - `checkout`: caja del día (D25) y cobro en efectivo, que guarda la venta
 //!   completa en una sola transacción.
 //! - `history`: ventas cobradas de la caja del día y su cancelación (1.4).
+//! - `closing`: fondo, entradas y salidas de efectivo y corte de caja (1.5).
 //!
 //! Dinero en centavos (`i64`) y cantidades en milésimas (`qty_milli`).
 
 pub mod checkout;
+pub mod closing;
 pub mod draft;
 pub mod history;
 

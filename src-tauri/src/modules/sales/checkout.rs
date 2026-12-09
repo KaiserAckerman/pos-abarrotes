@@ -31,7 +31,7 @@ pub struct Receipt {
     pub change_cents: i64,
 }
 
-/// Resumen de la caja abierta (para Configuración hoy y para el corte en 1.5).
+/// Resumen de la caja abierta (Configuración; el corte usa `closing`).
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct DaySummary {
@@ -56,12 +56,14 @@ pub fn open_session(conn: &Connection) -> AppResult<Option<(i64, String)>> {
         .optional()?)
 }
 
-/// La caja abierta; si no hay, la abre (con fondo en 0 hasta el corte, 1.5).
+/// La caja abierta; si no hay, la abre con el fondo de cada día (D28, en $0
+/// mientras no se configure otro).
 pub fn ensure_open_session(conn: &Connection) -> AppResult<i64> {
     if let Some((id, _)) = open_session(conn)? {
         return Ok(id);
     }
-    conn.execute("INSERT INTO cash_sessions DEFAULT VALUES", [])?;
+    let float = crate::modules::settings::default_float_cents(conn)?;
+    conn.execute("INSERT INTO cash_sessions (opening_cash_cents) VALUES (?1)", [float])?;
     let id = conn.last_insert_rowid();
     tracing::info!(id, "caja del día abierta");
     Ok(id)
@@ -188,7 +190,7 @@ pub fn day_summary(conn: &Connection) -> AppResult<DaySummary> {
 }
 
 /// 1550 → "$15.50" (solo para mensajes de error).
-fn format_cents(cents: i64) -> String {
+pub fn format_cents(cents: i64) -> String {
     let pesos = cents / 100;
     let mut digits = pesos.to_string();
     let mut grouped = String::new();

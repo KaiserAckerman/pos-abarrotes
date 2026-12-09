@@ -61,8 +61,8 @@
 
     <h2>Caja del día</h2>
     <p class="hint">
-      Todas las ventas se juntan en la caja del día hasta hacer el corte. El botón para hacer el corte
-      llega en una versión próxima.
+      Todas las ventas se juntan en la caja del día hasta hacer el corte. El corte, el fondo y el dinero
+      que se mete o se saca están en la pestaña Caja.
     </p>
     {#if status.day.openedAt}
       <dl>

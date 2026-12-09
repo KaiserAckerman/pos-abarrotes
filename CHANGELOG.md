@@ -16,7 +16,7 @@ Notas de cada versión en español sencillo.
 - Botón "Cancelar venta", que pide confirmar antes de quitar todo.
 - Si se va la luz o se cierra el programa a media venta, al volver a abrirlo los productos aparecen como estaban.
 - Sonidos: bip al escanear, sonido grave si el código no está registrado y sonido de venta terminada.
-- Configuración muestra la caja del día: cuántas ventas van y cuánto se ha cobrado. El corte de caja llega en una versión próxima.
+- Configuración muestra la caja del día: cuántas ventas van y cuánto se ha cobrado.
 - Servicios precargados: Impresión B/N, Impresión color, Copia y Escaneo (precio por definir).
 - Pantalla Productos: lista de todos los productos con búsqueda por nombre o código, botón "Nuevo producto" y "Editar" en cada uno. Se captura código, nombre, precio, costo, si se vende por pieza, por kilo o es servicio, categoría, existencia inicial y cuándo avisar que se está acabando.
 - Alta rápida: al escanear en Productos un código que no está registrado, se abre el alta con el código ya puesto. En Vender, el aviso de código no registrado tiene el botón "Dar de alta".
@@ -29,3 +29,9 @@ Notas de cada versión en español sencillo.
 - En Vender, el botón "Ventas de hoy" muestra las ventas de la caja del día con sus productos, lo que pagaron y el cambio.
 - "Cancelar esta venta" en una venta ya cobrada: pide confirmar y el motivo, regresa los productos al inventario y la venta deja de contar en la caja del día. La venta no se borra: queda marcada como cancelada.
 - Configuración muestra cuántas ventas se cancelaron en la caja del día.
+- Nueva pestaña Caja: muestra cuánto debe haber en la caja (fondo, ventas en efectivo, dinero que se metió y que se sacó).
+- Corte de caja: botón "Hacer corte de caja". Se cuenta el efectivo, se escribe cuánto hay con el teclado numérico y el programa dice si la caja cuadra, si sobra o si falta, y cuánto. Pide confirmar antes de cerrar la caja y guarda un respaldo de la información.
+- Después del corte, la siguiente venta abre la caja del día siguiente y las ventas de la caja cerrada ya no se pueden cancelar.
+- Fondo de caja opcional: se puede poner solo para hoy o para todos los días.
+- Botones "Meter dinero" y "Sacar dinero" para anotar el efectivo que entra o sale de la caja sin ser venta (por ejemplo, pagarle a un proveedor). Si uno se anotó por error, se cancela y queda tachado.
+- La pestaña Caja muestra los últimos 10 cortes: cuánto debía haber, cuánto se contó y si cuadró.

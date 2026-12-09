@@ -6,8 +6,9 @@
   import PlaceholderScreen from "./lib/screens/PlaceholderScreen.svelte";
   import SettingsScreen from "./lib/screens/SettingsScreen.svelte";
   import ProductsScreen from "./lib/screens/ProductsScreen.svelte";
+  import CashScreen from "./lib/screens/CashScreen.svelte";
 
-  type ScreenId = "sale" | "products" | "printing" | "reports" | "settings";
+  type ScreenId = "sale" | "products" | "cash" | "printing" | "reports" | "settings";
 
   interface Tab {
     id: ScreenId;
@@ -20,6 +21,7 @@
   const allTabs: Tab[] = [
     { id: "sale", label: "Vender", icon: "shopping-cart" },
     { id: "products", label: "Productos", icon: "package" },
+    { id: "cash", label: "Caja", icon: "cash-register" },
     { id: "printing", label: "Impresiones", icon: "printer", feature: "printing" },
     { id: "reports", label: "Reportes", icon: "chart-bar", feature: "reports" },
     { id: "settings", label: "Configuración", icon: "gear" },
@@ -87,6 +89,8 @@
       />
     {:else if current === "products"}
       <ProductsScreen initialBarcode={registerBarcode} onBackToSale={() => go("sale")} />
+    {:else if current === "cash"}
+      <CashScreen onChange={refreshStatus} />
     {:else if current === "printing"}
       <PlaceholderScreen title="Impresiones" icon="printer" phase="la fase 2" />
     {:else if current === "reports"}

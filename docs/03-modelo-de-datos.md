@@ -55,15 +55,26 @@ Bitácora de todo cambio de inventario. `products.stock_milli` es la suma de est
 Movimientos de la etapa 1.4 (D27): "Llegó mercancía" escribe `purchase` (positivo); "Corregir existencia" escribe `adjustment` con la diferencia entre lo contado y lo que había; cancelar una venta cobrada escribe un `sale_cancel` por cada `sale` de esa venta, con la cantidad contraria. Nunca se borran ni se editan.
 
 ### `cash_sessions` (caja del día / corte de caja)
-Un corte por día (D25). Solo puede haber una abierta (`closed_at` vacío): la primera venta la abre sola y el corte (etapa 1.5) la cierra.
+Un corte por día (D25). Solo puede haber una abierta (`closed_at` vacío): la primera venta la abre sola (con el fondo de cada día, `settings.cash.default_float_cents`) y el corte la cierra (D28). Una caja cerrada no se puede cambiar ni borrar (triggers de la migración 0005).
 | Columna | Tipo | Notas |
 |---|---|---|
 | id | INTEGER PK | |
 | opened_at / closed_at | TEXT | |
-| opening_cash_cents | INTEGER | Fondo de caja |
+| opening_cash_cents | INTEGER | Fondo de caja (se puede cambiar mientras está abierta) |
 | counted_cash_cents | INTEGER NULL | Lo que se contó al cerrar |
-| expected_cash_cents | INTEGER NULL | Calculado por el sistema |
-| note | TEXT NULL | |
+| expected_cash_cents | INTEGER NULL | Calculado al cerrar: fondo + ventas en efectivo + entradas − salidas |
+| note | TEXT NULL | Nota opcional del corte |
+
+### `cash_movements` (dinero que se mete o se saca de la caja)
+Opcional (D28): si no se usa, el esperado es fondo + ventas en efectivo. No se borra: un error se cancela con `cancelled_at`, solo mientras su caja siga abierta.
+| Columna | Tipo | Notas |
+|---|---|---|
+| id | INTEGER PK | |
+| cash_session_id | INTEGER FK | |
+| kind | TEXT | `in` (se metió) \| `out` (se sacó) |
+| amount_cents | INTEGER | Mayor que 0 |
+| note | TEXT NULL | Para qué (opcional) |
+| created_at / cancelled_at | TEXT | |
 
 ### `sales`
 | Columna | Tipo | Notas |
@@ -146,7 +157,7 @@ Copia del ticket que se está armando, para recuperarlo si se va la luz (D24). S
 Clave-valor para configuración y feature flags.
 | Columna | Tipo | Notas |
 |---|---|---|
-| key | TEXT PK | ej. `feature.whatsapp`, `feature.mercadopago`, `printer.default`, `store.name` |
+| key | TEXT PK | ej. `feature.whatsapp`, `feature.mercadopago`, `printer.default`, `store.name`, `cash.default_float_cents` (fondo de cada caja nueva, D28) |
 | value | TEXT | JSON o texto |
 
 ### Reservadas (no se crean hasta que se active el módulo)
