@@ -1,22 +1,30 @@
 <script lang="ts">
-  // Pantalla de venta (etapa 1.1: venta en curso).
-  // Toda la lógica (qué se agrega, cantidades, total) vive en Rust; aquí solo
-  // se captura lo que hace el usuario y se dibuja la venta que regresa Rust.
+  // Pantalla de venta: venta en curso (1.1) y cobro en efectivo (1.2).
+  // Toda la lógica (qué se agrega, cantidades, total, cobro) vive en Rust;
+  // aquí solo se captura lo que hace el usuario y se dibuja lo que regresa.
   import { onMount, tick } from "svelte";
   import Icon from "../components/Icon.svelte";
+  import CashDialog from "../components/CashDialog.svelte";
   import {
     getCurrentSale,
+    saleCancel,
     saleAddBarcode,
     saleAddProduct,
     saleChangeQty,
     saleRemoveLine,
     saleUndoRemove,
     searchProducts,
+    type CashResult,
     type Product,
+    type Receipt,
     type SaleView,
   } from "../api";
   import { formatCents } from "../utils/money";
   import { formatQty } from "../utils/quantity";
+  import { setVolume, sound } from "../utils/sound";
+
+  let { soundVolume = 70, onSaleDone }: { soundVolume?: number; onSaleDone?: () => void } = $props();
+  $effect(() => setVolume(soundVolume));
 
   const emptySale: SaleView = {
     lines: [],
@@ -24,6 +32,7 @@
     itemCountMilli: 0,
     lastLineId: null,
     canUndoRemove: false,
+    recovered: false,
   };
 
   let input: HTMLInputElement;
@@ -35,6 +44,14 @@
   let notice = $state<string | null>(null);
   /** Nombre del último producto quitado, para ofrecer "Deshacer". */
   let removedName = $state<string | null>(null);
+  /** Diálogos: cobro en efectivo y confirmar cancelación. */
+  let paying = $state(false);
+  let confirmingCancel = $state(false);
+  let dialogOpen = $derived(paying || confirmingCancel);
+  /** Última venta terminada (su cambio se queda a la vista hasta la siguiente). */
+  let lastReceipt = $state<Receipt | null>(null);
+  /** Aviso grande de "Venta terminada" durante un momento. */
+  let doneFlash = $state(false);
 
   // Si lo escrito lleva letras, es una búsqueda por nombre; si son solo
   // números, es un código de barras (lo que manda el lector) y se espera Enter.
@@ -46,8 +63,12 @@
   );
 
   // El campo de escaneo está siempre activo: si pierde el foco, lo recupera.
+  // Con un diálogo abierto no, para que un escaneo no agregue productos
+  // mientras se cobra.
   function keepFocus() {
-    setTimeout(() => input?.focus(), 0);
+    setTimeout(() => {
+      if (!dialogOpen) input?.focus();
+    }, 0);
   }
 
   /** Aplica la venta que regresó Rust y lleva la vista al renglón tocado. */
@@ -96,7 +117,7 @@
   async function submit(event: SubmitEvent) {
     event.preventDefault();
     const text = code.trim();
-    if (!text) return;
+    if (!text || dialogOpen) return;
 
     if (!isNameSearch) {
       clearInput();
@@ -104,8 +125,11 @@
         const result = await saleAddBarcode(text);
         await show(result.sale);
         notice = result.found ? null : `El código ${text} no está registrado.`;
+        if (result.found) sound.ok();
+        else sound.bad();
       } catch (e) {
         notice = String(e);
+        sound.bad();
       }
       return;
     }
@@ -117,13 +141,47 @@
     } else {
       results = found;
       notice = found.length === 0 ? `No se encontró ningún producto con "${text}".` : null;
+      if (found.length === 0) sound.bad();
     }
   }
 
   async function addFromSearch(product: Product) {
     clearInput();
     await run(() => saleAddProduct(product.id));
+    if (!notice) sound.ok();
     input.focus();
+  }
+
+  function openCash() {
+    clearInput();
+    notice = null;
+    paying = true;
+  }
+
+  function closeDialogs() {
+    clearInput();
+    paying = false;
+    confirmingCancel = false;
+    keepFocus();
+  }
+
+  let flashTimer: ReturnType<typeof setTimeout> | undefined;
+  async function paid(result: CashResult) {
+    sound.done();
+    lastReceipt = result.receipt;
+    removedName = null;
+    await show(result.sale);
+    closeDialogs();
+    doneFlash = true;
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(() => (doneFlash = false), 1600);
+    onSaleDone?.();
+  }
+
+  async function cancelSale() {
+    await run(saleCancel);
+    removedName = null;
+    closeDialogs();
   }
 
   async function remove(lineId: number, name: string) {
@@ -132,7 +190,7 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (event.key === "Escape") {
+    if (event.key === "Escape" && !dialogOpen) {
       clearInput();
       notice = null;
     }
@@ -140,7 +198,8 @@
 
   onMount(async () => {
     input.focus();
-    // La venta vive en Rust: al regresar a esta pestaña sigue igual.
+    // La venta vive en Rust (y en la base): al regresar a esta pestaña o al
+    // abrir el programa después de un apagón sigue igual.
     await run(getCurrentSale);
   });
 </script>
@@ -176,6 +235,13 @@
       <div class="infobar" role="alert">
         <Icon name="warning" />
         <span>{notice}</span>
+      </div>
+    {/if}
+
+    {#if sale.recovered}
+      <div class="restored" role="status">
+        <Icon name="info" />
+        <span>Se recuperó la venta que había quedado a medias. Puedes seguir donde ibas.</span>
       </div>
     {/if}
 
@@ -245,15 +311,70 @@
   </section>
 
   <aside class="card pay">
-    <span class="label">Total</span>
-    <span class="total">{formatCents(sale.totalCents)}</span>
-    <span class="label">{itemsLabel}</span>
+    {#if sale.lines.length === 0 && lastReceipt}
+      <span class="label">Cambio de la venta anterior</span>
+      <span class="total last-change">{formatCents(lastReceipt.changeCents)}</span>
+      <span class="label">
+        Venta {lastReceipt.folio}: total {formatCents(lastReceipt.totalCents)}, recibido
+        {formatCents(lastReceipt.cashReceivedCents)}
+      </span>
+    {:else}
+      <span class="label">Total</span>
+      <span class="total">{formatCents(sale.totalCents)}</span>
+      <span class="label">{itemsLabel}</span>
+    {/if}
     <div class="pay-actions">
-      <button class="btn btn-primary" disabled>Efectivo</button>
-      <span class="label soon">El cobro se agrega en la siguiente versión.</span>
+      <button class="btn btn-primary" disabled={sale.lines.length === 0} onclick={openCash}>
+        <Icon name="money" />
+        Efectivo
+      </button>
+      <button
+        class="btn btn-danger cancel"
+        disabled={sale.lines.length === 0}
+        onclick={() => ((confirmingCancel = true), clearInput())}
+      >
+        <Icon name="x-circle" />
+        Cancelar venta
+      </button>
     </div>
   </aside>
 </div>
+
+{#if paying}
+  <CashDialog totalCents={sale.totalCents} onClose={closeDialogs} onPaid={paid} />
+{/if}
+
+<svelte:window
+  onkeydown={(e) => {
+    if (e.key === "Escape" && confirmingCancel) closeDialogs();
+  }}
+/>
+
+{#if confirmingCancel}
+  <div class="overlay">
+    <div class="dialog" role="alertdialog" aria-modal="true" aria-labelledby="cancel-title">
+      <h2 id="cancel-title"><Icon name="warning" />Cancelar venta</h2>
+      <p>
+        ¿Seguro que quieres cancelar esta venta de {formatCents(sale.totalCents)}? Se quitarán todos los
+        productos.
+      </p>
+      <div class="dialog-actions">
+        <button class="btn" onclick={closeDialogs}><Icon name="arrow-left" />No, regresar</button>
+        <button class="btn btn-danger-filled" onclick={cancelSale}><Icon name="x-circle" />Sí, cancelar la venta</button>
+      </div>
+    </div>
+  </div>
+{/if}
+
+{#if doneFlash}
+  <div class="done" role="status">
+    <Icon name="check-circle" size={64} />
+    <div>Venta terminada</div>
+    {#if lastReceipt}
+      <div class="done-detail">Cambio: {formatCents(lastReceipt.changeCents)}</div>
+    {/if}
+  </div>
+{/if}
 
 <style>
   .sale {
@@ -501,7 +622,91 @@
     opacity: 0.5;
     cursor: not-allowed;
   }
-  .soon {
-    text-align: center;
+  .last-change {
+    color: var(--color-primary-ink);
+  }
+  .pay-actions .cancel {
+    min-height: var(--control-min-height);
+    margin-top: var(--space-3);
+  }
+
+  /* Venta recuperada después de cerrar el programa (aviso neutro, azul) */
+  .restored {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-accent);
+    border-radius: var(--radius-control);
+    background: var(--color-accent-soft);
+  }
+  .restored :global(.icon) {
+    color: var(--color-accent);
+  }
+
+  /* Diálogo de confirmación */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    display: grid;
+    place-items: center;
+    padding: var(--space-3);
+    background: rgba(0, 0, 0, 0.4);
+  }
+  .dialog {
+    width: min(700px, 100%);
+    padding: var(--space-4) var(--space-5);
+    border-radius: var(--radius-card);
+    background: var(--color-card);
+    box-shadow: var(--shadow-dialog);
+  }
+  .dialog h2 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin: 0;
+    font-size: 28px;
+    font-weight: var(--weight-semibold);
+  }
+  .dialog h2 :global(.icon) {
+    color: var(--color-destructive);
+  }
+  .dialog-actions {
+    display: flex;
+    gap: var(--space-3);
+  }
+  .dialog-actions .btn {
+    flex: 1;
+  }
+  .btn-danger-filled {
+    background: var(--color-destructive);
+    border-color: var(--color-destructive);
+    color: var(--color-on-destructive);
+  }
+  .btn-danger-filled:hover {
+    background: #a52314;
+  }
+
+  /* "Venta terminada" en grande, un momento */
+  .done {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    background: rgba(255, 255, 255, 0.94);
+    color: var(--color-primary-ink);
+    font-size: 40px;
+    font-weight: var(--weight-semibold);
+    pointer-events: none;
+  }
+  .done-detail {
+    color: var(--color-foreground);
+    font-size: 28px;
+    font-weight: var(--weight-regular);
   }
 </style>

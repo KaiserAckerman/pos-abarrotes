@@ -9,6 +9,19 @@ export interface AppStatus {
   /** Productos del catálogo de prueba que siguen cargados. */
   demoProductCount: number;
   features: Record<string, boolean>;
+  /** Ventas de la caja abierta (la del día). */
+  day: DaySummary;
+  /** Volumen de los sonidos, de 0 a 100. */
+  soundVolume: number;
+}
+
+/** Resumen de la caja abierta; el corte de caja llega en la etapa 1.5. */
+export interface DaySummary {
+  /** Cuándo se abrió la caja (ISO 8601 UTC); null si aún no hay ventas. */
+  openedAt: string | null;
+  saleCount: number;
+  totalCents: number;
+  cashCents: number;
 }
 
 export interface Product {
@@ -43,6 +56,8 @@ export interface SaleView {
   itemCountMilli: number;
   lastLineId: number | null;
   canUndoRemove: boolean;
+  /** La venta se recuperó al abrir el programa (había quedado a medias). */
+  recovered: boolean;
 }
 
 export interface ScanResult {
@@ -72,6 +87,30 @@ export function saleRemoveLine(lineId: number): Promise<SaleView> {
 
 export function saleUndoRemove(): Promise<SaleView> {
   return invoke<SaleView>("sale_undo_remove");
+}
+
+export function saleCancel(): Promise<SaleView> {
+  return invoke<SaleView>("sale_cancel");
+}
+
+/** Lo que regresa Rust al terminar una venta. */
+export interface Receipt {
+  saleId: number;
+  folio: string;
+  totalCents: number;
+  cashReceivedCents: number;
+  changeCents: number;
+}
+
+export interface CashResult {
+  receipt: Receipt;
+  /** La venta en curso, ya vacía. */
+  sale: SaleView;
+}
+
+/** "Terminar venta" en efectivo. Rust revisa que alcance y calcula el cambio. */
+export function salePayCash(cashReceivedCents: number): Promise<CashResult> {
+  return invoke<CashResult>("sale_pay_cash", { cashReceivedCents });
 }
 
 export function searchProducts(query: string): Promise<Product[]> {

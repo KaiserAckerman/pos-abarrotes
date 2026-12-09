@@ -4,7 +4,7 @@
 
 **Última actualización:** 2026-12-09
 **Versión del código:** 0.1.0 (sin publicar)
-**Etapa actual:** Fase 1, etapa **1.2 · Cobro en efectivo y cierre de venta** (siguiente por construir)
+**Etapa actual:** Fase 1, etapa **1.3 · Productos** (siguiente por construir). La 1.2 está en revisión: falta que el dueño la pruebe en Windows.
 
 ## Fases y etapas
 
@@ -25,10 +25,10 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 ### Fase 1 · POS básico
 - [x] **1.0 Proyecto base.** Ventana con pestañas, base de datos SQLite con migraciones y respaldo antes de migrar, búsqueda por código de barras, pantalla de Configuración con la ruta de la base, servicios sembrados con precio 0, CI. (PR #1)
 - [x] **1.1 Venta en curso.** Módulo `sales` en Rust (venta en memoria, D22): agregar partidas por código (lector o tecleado + Enter) o buscando por nombre sin importar acentos, `− / +`, quitar con "Deshacer", total calculado en Rust. Campo de escaneo siempre activo. Producto no registrado: aviso ámbar. Productos de prueba que se cargan y quitan desde Configuración (D23, lista en `docs/catalogo-de-prueba.md`). (PR #3)
-- [ ] **1.2 Cobro en efectivo y cierre de venta.** Teclado numérico con atajos de billetes y "Exacto", cambio en grande, "Terminar venta" en una sola transacción (venta + partidas + pago + movimientos de inventario). Cancelar venta en curso con confirmación. Sonidos de escaneo y de venta terminada.
+- [x] **1.2 Cobro en efectivo y cierre de venta.** Diálogo de efectivo en dos pasos (cuánto pagaron con teclado numérico, billetes y "Exacto"; luego el cambio en grande). "Terminar venta" guarda venta + partidas + pago + movimientos de inventario y vacía el ticket guardado en **una** transacción. Caja del día que se abre sola con la primera venta (D25) y resumen en Configuración. La venta en curso se guarda en la base en cada cambio y se recupera al abrir tras un apagón (D24). Cancelar venta con confirmación. Sonidos de escaneo, código no registrado y venta terminada. (PR #5)
 - [ ] **1.3 Productos.** Pantalla Productos: buscar, alta, edición, "Alta rápida" con el lector, cambio de precio con confirmación. Botones rápidos de productos sin código en la pantalla de venta.
 - [ ] **1.4 Inventario.** Movimientos de stock y ajustes con motivo. Cancelar una venta cerrada (con confirmación; regresa el inventario, no borra nada).
-- [ ] **1.5 Corte de caja.** Abrir y cerrar caja, efectivo esperado contra contado, respaldo al cerrar. *Bloqueada por la pregunta: ¿corte por turno, por día o ambos?*
+- [ ] **1.5 Corte de caja.** Uno por día, en la noche (D25). Ya existe la caja del día (se abre sola con la primera venta; ver `sales/checkout.rs`). Falta: botón "Hacer corte" con confirmación, capturar el efectivo contado, comparar con el esperado (fondo + efectivo cobrado), cerrar la caja (`closed_at`) y respaldo al cerrar. Antes, preguntar al dueño cómo lo hace hoy: fondo de caja, retiros durante el día y qué anota.
 - [ ] **1.6 Carga inicial.** Importar el catálogo desde CSV/Excel (código, nombre, categoría, precio, costo, existencia).
 - [~] **1.7 Respaldos automáticos.** Ya hay respaldo antes de migrar (1.0). Falta: respaldo diario, al cerrar caja, copia a la carpeta sincronizada y restaurar desde Configuración (confirmación doble).
 - [ ] **1.8 Actualizaciones.** `tauri-plugin-updater` firmado, GitHub Actions que publica el instalador al crear una etiqueta `vX.Y.Z`, botón "Buscar actualizaciones" (nunca con una venta abierta).
@@ -54,20 +54,24 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 
 ## Siguientes pasos
 
-1. **Etapa 1.2:** botón Efectivo con teclado numérico, atajos de billetes y "Exacto"; cambio en grande; "Terminar venta" guarda venta + partidas + pago + movimientos de inventario en **una** transacción y llama a `CurrentSale::clear()`. "Cancelar venta" con confirmación. Sonidos (escaneo, código no registrado, venta terminada).
-   - Ojo: `sales.cash_session_id` es obligatorio y el corte de caja es la etapa 1.5. Hay que decidir si 1.2 abre una sesión de caja automática o si se ajusta el esquema con una migración nueva.
-2. **Productos por kilo:** hoy `+ / −` suma o resta 1 kg. Cuando se vendan productos a granel hace falta capturar el peso con el teclado numérico (junto con 1.2 o 1.3). El cálculo en Rust ya redondea al centavo.
-3. En paralelo, fuera del código: prueba de tareas con la maqueta, la decisión de tú o usted (los textos nuevos están en tú) y si hay que recuperar una venta a medias tras un apagón.
+1. **Probar la 1.2 en Windows** con la lista de pruebas del PR #5 (cobro, cambio, cancelar, y cerrar el programa a media venta para ver que se recupera). Lo que salga se corrige antes de seguir.
+2. **Etapa 1.3 Productos:** pantalla Productos (buscar, alta, edición, "Alta rápida" con el lector, cambio de precio con confirmación) y botones rápidos de productos sin código en Vender. Ahí se ponen precios a los servicios (hoy en $0; con total $0 no se puede cobrar).
+3. **Productos por kilo:** hoy `+ / −` suma o resta 1 kg. Hace falta capturar el peso con el teclado numérico (se puede reusar el de `CashDialog.svelte`). El cálculo en Rust ya redondea al centavo.
+4. **Corte de caja (1.5):** ya no está bloqueado (D25), pero conviene preguntar primero cómo hace hoy el corte el dueño (fondo, retiros, qué anota).
+5. En paralelo, fuera del código: prueba de tareas con la maqueta y la decisión de tú o usted (los textos nuevos están en tú).
+
+Notas técnicas para quien siga:
+- Todo comando que cambie la venta en curso pasa por `update_sale()` en `commands.rs`: cambia una copia, la guarda en `draft_sale_lines` y solo entonces la da por hecha. Orden de candados: primero la venta, luego la base.
+- Las existencias pueden quedar negativas mientras no haya inventario real (se descuentan igual al vender).
 
 ## Preguntas abiertas que frenan etapas
 
 | Pregunta | Frena |
 |---|---|
 | ¿Tú o usted en los textos de la interfaz? | Textos de 1.1 en adelante (se puede avanzar y ajustar después) |
-| ¿Corte de caja por turno, por día o ambos? | 1.5 |
+| ¿Cómo hace hoy el corte el dueño? (fondo de caja, retiros durante el día, qué anota) | Detalles de 1.5 (ya se sabe que es uno por día, D25) |
 | Precios de impresiones y copias (B/N, color, por hoja) | Fase 2 (hoy los servicios están en $0) |
 | ¿Basta la confirmación o conviene un PIN solo para Configuración? | 1.3 y 1.4 (cambiar precios, cancelar ventas cerradas) |
-| ¿Hay que recuperar una venta a medias si se cierra el programa o se va la luz? (D22) | Nada por ahora; si la respuesta es sí, se guarda la venta en curso en la base |
 
 La lista completa de preguntas está en `07-decisiones-y-pendientes.md`.
 
@@ -79,3 +83,4 @@ La lista completa de preguntas está en `07-decisiones-y-pendientes.md`.
 | 2026-12-08 | #2 | `CLAUDE.md`, este archivo de estado y corrección de un aviso de CSS (`:global` en `app.css`). |
 | 2026-12-09 | #3 | Etapa 1.1: venta en curso (módulo `sales`), búsqueda por nombre, quitar con deshacer, productos de prueba en Configuración (D22, D23). |
 | 2026-12-09 | #4 | `git pull` ya no se traba en Windows: los permisos autogenerados de Tauri dejan de subirse al repo y `.gitattributes` fija saltos de línea LF. |
+| 2026-12-09 | #5 | Etapa 1.2: cobro en efectivo en una transacción, caja del día (D25), venta en curso guardada en la base y recuperada tras un apagón (D24), cancelar venta, sonidos. |

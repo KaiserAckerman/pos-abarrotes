@@ -1,12 +1,19 @@
-//! Ventas. Etapa 1.1: la venta en curso (el ticket que se va armando).
+//! Ventas.
 //!
-//! La venta en curso vive en memoria, dentro de Rust, y no en la base de
-//! datos: las partidas de venta no se borran nunca (regla del proyecto) y
-//! aquí el usuario agrega y quita cosas todo el tiempo. Cuando se cobre
-//! (etapa 1.2), la venta completa se guarda de una sola vez en una
-//! transacción. Como vive en Rust, cambiar de pestaña no la pierde.
+//! - `CurrentSale` (este archivo): la venta en curso, el ticket que se va
+//!   armando. Vive en memoria, dentro de Rust, así que cambiar de pestaña no
+//!   la pierde. Las partidas de venta guardadas no se borran nunca (regla del
+//!   proyecto) y aquí el usuario agrega y quita cosas todo el tiempo, por eso
+//!   no se arma directamente en `sale_items`.
+//! - `draft`: copia de la venta en curso en la base, que se reescribe en cada
+//!   cambio para recuperarla si se va la luz (D24).
+//! - `checkout`: caja del día (D25) y cobro en efectivo, que guarda la venta
+//!   completa en una sola transacción.
 //!
 //! Dinero en centavos (`i64`) y cantidades en milésimas (`qty_milli`).
+
+pub mod checkout;
+pub mod draft;
 
 use serde::Serialize;
 
@@ -45,15 +52,19 @@ pub struct SaleView {
     pub last_line_id: Option<u64>,
     /// Si se puede deshacer el último "Quitar".
     pub can_undo_remove: bool,
+    /// La venta se recuperó al abrir el programa (había quedado a medias).
+    /// Se apaga con el siguiente cambio.
+    pub recovered: bool,
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct CurrentSale {
     lines: Vec<SaleLine>,
     next_line_id: u64,
     last_line_id: Option<u64>,
     /// Último renglón quitado y en qué posición estaba, para "Deshacer".
     last_removed: Option<(usize, SaleLine)>,
+    recovered: bool,
 }
 
 /// Importe de un renglón: precio × cantidad, redondeado al centavo
@@ -66,10 +77,36 @@ impl CurrentSale {
     pub fn view(&self) -> SaleView {
         SaleView {
             lines: self.lines.clone(),
-            total_cents: self.lines.iter().map(|l| l.line_total_cents).sum(),
+            total_cents: self.total_cents(),
             item_count_milli: self.lines.iter().map(|l| l.qty_milli).sum(),
             last_line_id: self.last_line_id,
             can_undo_remove: self.last_removed.is_some(),
+            recovered: self.recovered,
+        }
+    }
+
+    /// Los renglones tal como están (para guardarlos o cobrarlos).
+    pub fn lines(&self) -> &[SaleLine] {
+        &self.lines
+    }
+
+    pub fn total_cents(&self) -> i64 {
+        self.lines.iter().map(|l| l.line_total_cents).sum()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.lines.is_empty()
+    }
+
+    /// Reconstruye una venta recuperada de la base al abrir el programa.
+    pub fn restore(lines: Vec<SaleLine>) -> Self {
+        let next_line_id = lines.iter().map(|l| l.line_id).max().unwrap_or(0);
+        CurrentSale {
+            recovered: !lines.is_empty(),
+            last_line_id: lines.last().map(|l| l.line_id),
+            lines,
+            next_line_id,
+            last_removed: None,
         }
     }
 
@@ -77,6 +114,7 @@ impl CurrentSale {
     /// a ese renglón en lugar de repetirlo.
     pub fn add_product(&mut self, product: &Product) -> AppResult<SaleView> {
         self.last_removed = None;
+        self.recovered = false;
         if let Some(line) = self.lines.iter_mut().find(|l| l.product_id == product.id) {
             let line_id = line.line_id;
             return self.change_qty(line_id, 1);
@@ -108,6 +146,7 @@ impl CurrentSale {
         line.line_total_cents = line_total(line.unit_price_cents, qty);
         self.last_line_id = Some(line_id);
         self.last_removed = None;
+        self.recovered = false;
         Ok(self.view())
     }
 
@@ -116,6 +155,7 @@ impl CurrentSale {
         let index = self.index_of(line_id)?;
         let line = self.lines.remove(index);
         self.last_removed = Some((index, line));
+        self.recovered = false;
         if self.last_line_id == Some(line_id) {
             self.last_line_id = None;
         }
@@ -131,8 +171,7 @@ impl CurrentSale {
         Ok(self.view())
     }
 
-    /// Deja la venta vacía (la usará "Cancelar venta" y el cierre en 1.2).
-    #[allow(dead_code)]
+    /// Deja la venta vacía ("Cancelar venta" y después de cobrar).
     pub fn clear(&mut self) {
         *self = CurrentSale {
             next_line_id: self.next_line_id,
@@ -266,6 +305,27 @@ mod tests {
         assert_eq!(line_total(10000, 333), 3330);
         // 0.005 kg a $1.00 = 0.5 centavos → 1 centavo
         assert_eq!(line_total(100, 5), 1);
+    }
+
+    #[test]
+    fn restore_keeps_lines_and_continues_ids() {
+        let mut sale = CurrentSale::default();
+        sale.add_product(&product(1, 100)).unwrap();
+        sale.add_product(&product(2, 250)).unwrap();
+        let lines = sale.lines().to_vec();
+
+        let mut restored = CurrentSale::restore(lines.clone());
+        let v = restored.view();
+        assert!(v.recovered);
+        assert_eq!(v.lines, lines);
+        assert_eq!(v.total_cents, 350);
+
+        // El siguiente cambio apaga el aviso y no repite ids.
+        let v = restored.add_product(&product(3, 1)).unwrap();
+        assert!(!v.recovered);
+        assert!(v.lines[2].line_id > lines[1].line_id);
+
+        assert!(!CurrentSale::restore(Vec::new()).view().recovered);
     }
 
     #[test]

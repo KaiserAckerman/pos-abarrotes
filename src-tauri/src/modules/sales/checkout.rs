@@ -1,0 +1,326 @@
+//! Caja del día y cobro en efectivo.
+//!
+//! **Caja del día (D25).** El corte se hace una vez al día, antes de cerrar
+//! la tienda. Cada venta pertenece a la caja abierta (`cash_sessions` con
+//! `closed_at` vacío). Si no hay ninguna abierta, la primera venta la abre
+//! sola. Solo puede haber una abierta a la vez. El corte (etapa 1.5) la
+//! cerrará y la siguiente venta abrirá la del día siguiente. Si un día no se
+//! hace el corte, las ventas siguen en la misma caja hasta que se haga.
+//!
+//! **Cobro.** Terminar una venta es una sola transacción: venta, partidas,
+//! movimientos de inventario, pago y vaciar la copia del ticket en curso.
+//! Si algo falla, no se guarda nada y el ticket sigue como estaba.
+
+use rusqlite::{params, Connection, OptionalExtension};
+use serde::Serialize;
+
+use super::{draft, CurrentSale};
+use crate::error::{AppError, AppResult};
+
+/// Tope del efectivo recibido ($100,000.00), para que un dedazo no se guarde.
+pub const MAX_CASH_RECEIVED_CENTS: i64 = 10_000_000;
+
+/// Lo que se muestra al terminar la venta.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Receipt {
+    pub sale_id: i64,
+    pub folio: String,
+    pub total_cents: i64,
+    pub cash_received_cents: i64,
+    pub change_cents: i64,
+}
+
+/// Resumen de la caja abierta (para Configuración hoy y para el corte en 1.5).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DaySummary {
+    /// Cuándo se abrió la caja (ISO 8601 UTC); `None` si aún no hay ventas.
+    pub opened_at: Option<String>,
+    pub sale_count: i64,
+    pub total_cents: i64,
+    /// Efectivo cobrado (ya descontado el cambio).
+    pub cash_cents: i64,
+}
+
+/// La caja abierta, si hay.
+pub fn open_session(conn: &Connection) -> AppResult<Option<(i64, String)>> {
+    Ok(conn
+        .query_row(
+            "SELECT id, opened_at FROM cash_sessions WHERE closed_at IS NULL ORDER BY id DESC LIMIT 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?)
+}
+
+/// La caja abierta; si no hay, la abre (con fondo en 0 hasta el corte, 1.5).
+pub fn ensure_open_session(conn: &Connection) -> AppResult<i64> {
+    if let Some((id, _)) = open_session(conn)? {
+        return Ok(id);
+    }
+    conn.execute("INSERT INTO cash_sessions DEFAULT VALUES", [])?;
+    let id = conn.last_insert_rowid();
+    tracing::info!(id, "caja del día abierta");
+    Ok(id)
+}
+
+/// Revisa que se pueda cobrar en efectivo y calcula el cambio.
+pub fn validate_cash(sale: &CurrentSale, cash_received_cents: i64) -> AppResult<i64> {
+    if sale.is_empty() {
+        return Err(AppError::User("La venta está vacía. Escanea un producto primero.".into()));
+    }
+    let total = sale.total_cents();
+    if total <= 0 {
+        return Err(AppError::User(
+            "El total es $0.00. Revisa los precios de los productos antes de cobrar.".into(),
+        ));
+    }
+    if cash_received_cents > MAX_CASH_RECEIVED_CENTS {
+        return Err(AppError::User("Esa cantidad es demasiado grande. Revisa lo que te dieron.".into()));
+    }
+    if cash_received_cents < total {
+        return Err(AppError::User(format!(
+            "Falta dinero: faltan {}.",
+            format_cents(total - cash_received_cents)
+        )));
+    }
+    Ok(cash_received_cents - total)
+}
+
+/// Guarda la venta cobrada en efectivo, en una sola transacción.
+/// El llamador vacía la venta en memoria solo si esto sale bien.
+pub fn complete_cash_sale(conn: &mut Connection, sale: &CurrentSale, cash_received_cents: i64) -> AppResult<Receipt> {
+    let change_cents = validate_cash(sale, cash_received_cents)?;
+    let total_cents = sale.total_cents();
+
+    let tx = conn.transaction()?;
+    let session_id = ensure_open_session(&tx)?;
+    let folio: i64 = tx.query_row(
+        "SELECT COALESCE(MAX(CAST(folio AS INTEGER)), 0) + 1 FROM sales",
+        [],
+        |r| r.get(0),
+    )?;
+    let folio = folio.to_string();
+
+    tx.execute(
+        "INSERT INTO sales (folio, cash_session_id, status, subtotal_cents, total_cents, completed_at)
+         VALUES (?1, ?2, 'completed', ?3, ?3, strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))",
+        params![folio, session_id, total_cents],
+    )?;
+    let sale_id = tx.last_insert_rowid();
+
+    {
+        let mut item = tx.prepare(
+            "INSERT INTO sale_items (sale_id, product_id, name_snapshot, unit_price_cents, qty_milli, line_total_cents)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        )?;
+        let mut tracks = tx.prepare("SELECT track_stock FROM products WHERE id = ?1")?;
+        let mut movement = tx.prepare(
+            "INSERT INTO stock_movements (product_id, qty_milli, reason, ref_sale_id) VALUES (?1, ?2, 'sale', ?3)",
+        )?;
+        let mut stock = tx.prepare(
+            "UPDATE products SET stock_milli = stock_milli - ?2,
+                    updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+             WHERE id = ?1",
+        )?;
+        for l in sale.lines() {
+            item.execute(params![
+                sale_id,
+                l.product_id,
+                l.name,
+                l.unit_price_cents,
+                l.qty_milli,
+                l.line_total_cents
+            ])?;
+            // Los servicios (impresiones, copias) no llevan inventario.
+            // La existencia puede quedar negativa mientras no se cargue el
+            // inventario real (1.4 y 1.6): se registra igual.
+            let track_stock: bool = tracks.query_row([l.product_id], |r| r.get(0))?;
+            if track_stock {
+                movement.execute(params![l.product_id, -l.qty_milli, sale_id])?;
+                stock.execute(params![l.product_id, l.qty_milli])?;
+            }
+        }
+    }
+
+    tx.execute(
+        "INSERT INTO payments (sale_id, method, amount_cents, cash_received_cents, change_cents)
+         VALUES (?1, 'cash', ?2, ?3, ?4)",
+        params![sale_id, total_cents, cash_received_cents, change_cents],
+    )?;
+
+    // En la misma transacción se vacía la copia del ticket: tras un apagón
+    // nunca puede quedar la venta guardada y además el ticket por cobrar.
+    draft::write(&tx, &CurrentSale::default())?;
+    tx.commit()?;
+
+    tracing::info!(sale_id, %folio, total_cents, "venta terminada en efectivo");
+    Ok(Receipt { sale_id, folio, total_cents, cash_received_cents, change_cents })
+}
+
+/// Ventas y efectivo de la caja abierta.
+pub fn day_summary(conn: &Connection) -> AppResult<DaySummary> {
+    let Some((session_id, opened_at)) = open_session(conn)? else {
+        return Ok(DaySummary { opened_at: None, sale_count: 0, total_cents: 0, cash_cents: 0 });
+    };
+    let (sale_count, total_cents): (i64, i64) = conn.query_row(
+        "SELECT COUNT(*), COALESCE(SUM(total_cents), 0) FROM sales
+         WHERE cash_session_id = ?1 AND status = 'completed'",
+        [session_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    let cash_cents: i64 = conn.query_row(
+        "SELECT COALESCE(SUM(p.amount_cents), 0) FROM payments p
+         JOIN sales s ON s.id = p.sale_id
+         WHERE s.cash_session_id = ?1 AND s.status = 'completed' AND p.method = 'cash'",
+        [session_id],
+        |r| r.get(0),
+    )?;
+    Ok(DaySummary { opened_at: Some(opened_at), sale_count, total_cents, cash_cents })
+}
+
+/// 1550 → "$15.50" (solo para mensajes de error).
+fn format_cents(cents: i64) -> String {
+    let pesos = cents / 100;
+    let mut digits = pesos.to_string();
+    let mut grouped = String::new();
+    while digits.len() > 3 {
+        let tail = digits.split_off(digits.len() - 3);
+        grouped = format!(",{tail}{grouped}");
+    }
+    format!("${digits}{grouped}.{:02}", cents % 100)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::open_in_memory;
+    use crate::modules::inventory::{self, demo, Product};
+
+    fn setup() -> (Connection, Product, Product) {
+        let mut conn = open_in_memory();
+        demo::load(&mut conn).unwrap();
+        let a = inventory::find_by_barcode(&conn, demo::DEMO_PRODUCTS[0].barcode).unwrap().unwrap();
+        let b = inventory::find_by_barcode(&conn, demo::DEMO_PRODUCTS[1].barcode).unwrap().unwrap();
+        (conn, a, b)
+    }
+
+    fn count(conn: &Connection, sql: &str) -> i64 {
+        conn.query_row(sql, [], |r| r.get(0)).unwrap()
+    }
+
+    #[test]
+    fn cash_sale_saves_everything_in_one_go() {
+        let (mut conn, a, b) = setup();
+        let mut sale = CurrentSale::default();
+        sale.add_product(&a).unwrap();
+        sale.add_product(&b).unwrap();
+        sale.add_product(&a).unwrap();
+        draft::save(&mut conn, &sale).unwrap();
+        let total = 2 * a.price_cents + b.price_cents;
+
+        let r = complete_cash_sale(&mut conn, &sale, total + 1500).unwrap();
+        assert_eq!(r.folio, "1");
+        assert_eq!(r.total_cents, total);
+        assert_eq!(r.change_cents, 1500);
+
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM sales WHERE status = 'completed'"), 1);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM sale_items"), 2);
+        assert_eq!(count(&conn, "SELECT SUM(line_total_cents) FROM sale_items"), total);
+        assert_eq!(
+            count(&conn, "SELECT cash_received_cents - change_cents FROM payments WHERE method = 'cash'"),
+            total
+        );
+        // Inventario: 2 de A y 1 de B salieron.
+        let stock = |id: i64| count(&conn, &format!("SELECT stock_milli FROM products WHERE id = {id}"));
+        assert_eq!(stock(a.id), a.stock_milli - 2000);
+        assert_eq!(stock(b.id), b.stock_milli - 1000);
+        assert_eq!(count(&conn, "SELECT SUM(qty_milli) FROM stock_movements WHERE reason = 'sale'"), -3000);
+        // Ya no queda ticket por recuperar.
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM draft_sale_lines"), 0);
+    }
+
+    #[test]
+    fn sales_share_the_open_cash_session_and_folios_go_up() {
+        let (mut conn, a, _) = setup();
+        let mut sale = CurrentSale::default();
+        sale.add_product(&a).unwrap();
+        complete_cash_sale(&mut conn, &sale, a.price_cents).unwrap();
+        let r = complete_cash_sale(&mut conn, &sale, a.price_cents).unwrap();
+        assert_eq!(r.folio, "2");
+        assert_eq!(r.change_cents, 0);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM cash_sessions"), 1);
+        assert_eq!(count(&conn, "SELECT COUNT(DISTINCT cash_session_id) FROM sales"), 1);
+
+        let s = day_summary(&conn).unwrap();
+        assert_eq!(s.sale_count, 2);
+        assert_eq!(s.total_cents, 2 * a.price_cents);
+        assert_eq!(s.cash_cents, 2 * a.price_cents);
+        assert!(s.opened_at.is_some());
+
+        // Cuando el corte (1.5) cierre la caja, la siguiente venta abre otra.
+        conn.execute("UPDATE cash_sessions SET closed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')", [])
+            .unwrap();
+        assert_eq!(day_summary(&conn).unwrap().sale_count, 0);
+        complete_cash_sale(&mut conn, &sale, a.price_cents).unwrap();
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM cash_sessions"), 2);
+        assert_eq!(day_summary(&conn).unwrap().sale_count, 1);
+    }
+
+    #[test]
+    fn only_one_cash_session_can_be_open() {
+        let conn = open_in_memory();
+        conn.execute("INSERT INTO cash_sessions DEFAULT VALUES", []).unwrap();
+        assert!(conn.execute("INSERT INTO cash_sessions DEFAULT VALUES", []).is_err());
+    }
+
+    #[test]
+    fn services_do_not_move_inventory() {
+        let (mut conn, a, _) = setup();
+        conn.execute("UPDATE products SET price_cents = 200 WHERE name = 'Copia'", []).unwrap();
+        let copy_id: i64 = count(&conn, "SELECT id FROM products WHERE name = 'Copia'");
+        let copy = inventory::find_by_id(&conn, copy_id).unwrap().unwrap();
+        let mut sale = CurrentSale::default();
+        sale.add_product(&copy).unwrap();
+        sale.add_product(&a).unwrap();
+        complete_cash_sale(&mut conn, &sale, 100_000).unwrap();
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM stock_movements"), 1);
+        assert_eq!(count(&conn, &format!("SELECT stock_milli FROM products WHERE id = {copy_id}")), 0);
+    }
+
+    #[test]
+    fn rejects_bad_payments_without_saving_anything() {
+        let (mut conn, a, _) = setup();
+        let mut sale = CurrentSale::default();
+        assert!(complete_cash_sale(&mut conn, &sale, 1000).is_err());
+
+        sale.add_product(&a).unwrap();
+        draft::save(&mut conn, &sale).unwrap();
+        let err = complete_cash_sale(&mut conn, &sale, a.price_cents - 50).unwrap_err();
+        assert_eq!(err.to_string(), "Falta dinero: faltan $0.50.");
+        assert!(complete_cash_sale(&mut conn, &sale, MAX_CASH_RECEIVED_CENTS + 1).is_err());
+
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM sales"), 0);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM cash_sessions"), 0);
+        assert_eq!(count(&conn, "SELECT COUNT(*) FROM draft_sale_lines"), 1);
+    }
+
+    #[test]
+    fn zero_total_cannot_be_charged() {
+        let (mut conn, _, _) = setup();
+        // Los servicios sembrados tienen precio 0 hasta que el dueño los defina.
+        let id: i64 = count(&conn, "SELECT id FROM products WHERE name = 'Copia'");
+        let copy = inventory::find_by_id(&conn, id).unwrap().unwrap();
+        let mut sale = CurrentSale::default();
+        sale.add_product(&copy).unwrap();
+        assert!(complete_cash_sale(&mut conn, &sale, 1000).is_err());
+    }
+
+    #[test]
+    fn formats_cents_for_messages() {
+        assert_eq!(format_cents(50), "$0.50");
+        assert_eq!(format_cents(8500), "$85.00");
+        assert_eq!(format_cents(12_345_678), "$123,456.78");
+    }
+}

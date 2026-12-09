@@ -11,6 +11,8 @@ fn main() {
             "sale_change_qty",
             "sale_remove_line",
             "sale_undo_remove",
+            "sale_cancel",
+            "sale_pay_cash",
             "search_products",
             "load_demo_catalog",
             "remove_demo_catalog",

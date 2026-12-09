@@ -9,10 +9,12 @@ use tauri::State;
 
 use crate::db::{self, Db};
 use crate::error::{AppError, AppResult};
-use crate::modules::sales::{CurrentSale, SaleView};
+use crate::modules::sales::checkout::{self, DaySummary, Receipt};
+use crate::modules::sales::{draft, CurrentSale, SaleView};
 use crate::modules::{inventory, settings};
 
-/// Venta en curso compartida con los comandos (vive en memoria, ver `sales`).
+/// Venta en curso compartida con los comandos (vive en memoria y se copia a
+/// la base en cada cambio, ver `sales`).
 #[derive(Default)]
 pub struct SaleState(pub Mutex<CurrentSale>);
 
@@ -34,6 +36,10 @@ pub struct AppStatus {
     pub product_count: i64,
     pub demo_product_count: i64,
     pub features: BTreeMap<String, bool>,
+    /// Ventas de la caja abierta (la del día).
+    pub day: DaySummary,
+    /// Volumen de los sonidos, de 0 a 100.
+    pub sound_volume: i64,
 }
 
 /// Estado general: versión, base de datos y módulos encendidos.
@@ -47,6 +53,8 @@ pub fn app_status(app: tauri::AppHandle, db: State<'_, Db>) -> AppResult<AppStat
         product_count: inventory::count_active(&conn)?,
         demo_product_count: inventory::demo::count(&conn)?,
         features: settings::features(&conn)?,
+        day: checkout::day_summary(&conn)?,
+        sound_volume: settings::sound_volume(&conn)?,
     })
 }
 
@@ -65,7 +73,27 @@ pub struct ScanResult {
     pub sale: SaleView,
 }
 
-/// La venta en curso tal como está (al abrir la pantalla Vender).
+/// Aplica un cambio a la venta en curso. El cambio se hace sobre una copia,
+/// se guarda en la base y solo entonces se da por hecho: si no se pudo
+/// guardar, la venta en pantalla y la guardada no se separan.
+///
+/// Orden de candados en todos los comandos: primero la venta, luego la base.
+fn update_sale<T>(
+    db: &Db,
+    sale: &SaleState,
+    change: impl FnOnce(&mut CurrentSale, &rusqlite::Connection) -> AppResult<T>,
+) -> AppResult<T> {
+    let mut current = lock_sale(sale)?;
+    let mut conn = lock(db)?;
+    let mut next = current.clone();
+    let result = change(&mut next, &conn)?;
+    draft::save(&mut conn, &next)?;
+    *current = next;
+    Ok(result)
+}
+
+/// La venta en curso tal como está (al abrir la pantalla Vender). Si el
+/// programa se cerró con una venta a medias, viene marcada como recuperada.
 #[tauri::command]
 pub fn current_sale(sale: State<'_, SaleState>) -> AppResult<SaleView> {
     Ok(lock_sale(&sale)?.view())
@@ -74,38 +102,67 @@ pub fn current_sale(sale: State<'_, SaleState>) -> AppResult<SaleView> {
 /// Agrega a la venta el producto con ese código de barras (lector o tecleado + Enter).
 #[tauri::command]
 pub fn sale_add_barcode(db: State<'_, Db>, sale: State<'_, SaleState>, barcode: String) -> AppResult<ScanResult> {
-    let product = inventory::find_by_barcode(&*lock(&db)?, &barcode)?;
-    let mut current = lock_sale(&sale)?;
-    match product {
+    update_sale(&db, &sale, |current, conn| match inventory::find_by_barcode(conn, &barcode)? {
         Some(p) => Ok(ScanResult { found: true, sale: current.add_product(&p)? }),
         None => Ok(ScanResult { found: false, sale: current.view() }),
-    }
+    })
 }
 
 /// Agrega a la venta un producto elegido de la lista de búsqueda.
 #[tauri::command]
 pub fn sale_add_product(db: State<'_, Db>, sale: State<'_, SaleState>, product_id: i64) -> AppResult<SaleView> {
-    let product = inventory::find_by_id(&*lock(&db)?, product_id)?
-        .ok_or_else(|| AppError::User("Ese producto ya no está disponible.".into()))?;
-    lock_sale(&sale)?.add_product(&product)
+    update_sale(&db, &sale, |current, conn| {
+        let product = inventory::find_by_id(conn, product_id)?
+            .ok_or_else(|| AppError::User("Ese producto ya no está disponible.".into()))?;
+        current.add_product(&product)
+    })
 }
 
 /// Botones + y − de un renglón.
 #[tauri::command]
-pub fn sale_change_qty(sale: State<'_, SaleState>, line_id: u64, delta: i64) -> AppResult<SaleView> {
-    lock_sale(&sale)?.change_qty(line_id, delta)
+pub fn sale_change_qty(db: State<'_, Db>, sale: State<'_, SaleState>, line_id: u64, delta: i64) -> AppResult<SaleView> {
+    update_sale(&db, &sale, |current, _| current.change_qty(line_id, delta))
 }
 
 /// Botón "Quitar" de un renglón.
 #[tauri::command]
-pub fn sale_remove_line(sale: State<'_, SaleState>, line_id: u64) -> AppResult<SaleView> {
-    lock_sale(&sale)?.remove_line(line_id)
+pub fn sale_remove_line(db: State<'_, Db>, sale: State<'_, SaleState>, line_id: u64) -> AppResult<SaleView> {
+    update_sale(&db, &sale, |current, _| current.remove_line(line_id))
 }
 
 /// Botón "Deshacer" después de quitar un producto.
 #[tauri::command]
-pub fn sale_undo_remove(sale: State<'_, SaleState>) -> AppResult<SaleView> {
-    lock_sale(&sale)?.undo_remove()
+pub fn sale_undo_remove(db: State<'_, Db>, sale: State<'_, SaleState>) -> AppResult<SaleView> {
+    update_sale(&db, &sale, |current, _| current.undo_remove())
+}
+
+/// "Cancelar venta" (ya confirmado en la interfaz): deja el ticket vacío.
+/// La venta nunca se guardó en `sales`, así que no hay nada que anular.
+#[tauri::command]
+pub fn sale_cancel(db: State<'_, Db>, sale: State<'_, SaleState>) -> AppResult<SaleView> {
+    update_sale(&db, &sale, |current, _| {
+        current.clear();
+        Ok(current.view())
+    })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CashResult {
+    pub receipt: Receipt,
+    /// La venta en curso, ya vacía y lista para la siguiente.
+    pub sale: SaleView,
+}
+
+/// "Terminar venta" en efectivo: guarda todo en una transacción y deja la
+/// venta en curso vacía. Si falla, el ticket queda como estaba.
+#[tauri::command]
+pub fn sale_pay_cash(db: State<'_, Db>, sale: State<'_, SaleState>, cash_received_cents: i64) -> AppResult<CashResult> {
+    let mut current = lock_sale(&sale)?;
+    let mut conn = lock(&db)?;
+    let receipt = checkout::complete_cash_sale(&mut conn, &current, cash_received_cents)?;
+    current.clear();
+    Ok(CashResult { receipt, sale: current.view() })
 }
 
 /// Búsqueda de productos por nombre (o parte del código) mientras se escribe.
@@ -123,9 +180,10 @@ pub fn load_demo_catalog(db: State<'_, Db>) -> AppResult<usize> {
 /// Configuración: quita el catálogo de prueba. Devuelve cuántos se quitaron.
 #[tauri::command]
 pub fn remove_demo_catalog(db: State<'_, Db>, sale: State<'_, SaleState>) -> AppResult<usize> {
-    if !lock_sale(&sale)?.view().lines.is_empty() {
+    let current = lock_sale(&sale)?;
+    if !current.is_empty() {
         return Err(AppError::User(
-            "Hay una venta en curso. Termínala o quita sus productos antes de quitar los productos de prueba.".into(),
+            "Hay una venta en curso. Termínala o cancélala antes de quitar los productos de prueba.".into(),
         ));
     }
     inventory::demo::remove(&mut *lock(&db)?)

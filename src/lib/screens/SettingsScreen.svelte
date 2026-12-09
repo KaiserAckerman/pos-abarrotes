@@ -1,6 +1,17 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
   import { loadDemoCatalog, removeDemoCatalog, type AppStatus } from "../api";
+  import { formatCents } from "../utils/money";
+
+  /** "2026-12-09T15:04:05Z" → "9 de diciembre, 9:04 a. m." en la hora de la PC. */
+  function formatOpened(iso: string): string {
+    return new Date(iso).toLocaleString("es-MX", {
+      day: "numeric",
+      month: "long",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  }
 
   let { status, onChange }: { status: AppStatus | null; onChange: () => void } = $props();
 
@@ -47,6 +58,26 @@
       <dt class="label">Archivo de la base de datos</dt>
       <dd class="path">{status.dbPath}</dd>
     </dl>
+
+    <h2>Caja del día</h2>
+    <p class="hint">
+      Todas las ventas se juntan en la caja del día hasta hacer el corte. El botón para hacer el corte
+      llega en una versión próxima.
+    </p>
+    {#if status.day.openedAt}
+      <dl>
+        <dt class="label">Caja abierta desde</dt>
+        <dd>{formatOpened(status.day.openedAt)}</dd>
+        <dt class="label">Ventas terminadas</dt>
+        <dd>{status.day.saleCount}</dd>
+        <dt class="label">Total vendido</dt>
+        <dd>{formatCents(status.day.totalCents)}</dd>
+        <dt class="label">Cobrado en efectivo</dt>
+        <dd>{formatCents(status.day.cashCents)}</dd>
+      </dl>
+    {:else}
+      <p>Todavía no hay ventas en la caja de hoy. Se abre sola con la primera venta.</p>
+    {/if}
 
     <h2>Productos de prueba</h2>
     <p class="hint">

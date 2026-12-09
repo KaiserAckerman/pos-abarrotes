@@ -1,7 +1,7 @@
 //! Conexión a SQLite y migraciones.
 //!
 //! - Un solo archivo `pos.db` en la carpeta de datos de la app.
-//! - Modo WAL y llaves foráneas activadas.
+//! - Modo WAL, `synchronous = FULL` y llaves foráneas activadas.
 //! - Antes de aplicar migraciones pendientes se hace un respaldo automático
 //!   en `backups/` (regla: las migraciones nunca destruyen datos).
 
@@ -19,6 +19,7 @@ use crate::error::AppResult;
 const MIGRATION_FILES: &[&str] = &[
     include_str!("../../migrations/0001_initial.sql"),
     include_str!("../../migrations/0002_seed.sql"),
+    include_str!("../../migrations/0003_draft_sale.sql"),
 ];
 
 static MIGRATIONS: LazyLock<Migrations<'static>> =
@@ -57,7 +58,10 @@ pub fn open(data_dir: &Path) -> AppResult<Db> {
 pub fn configure(conn: &Connection) -> AppResult<()> {
     conn.pragma_update(None, "journal_mode", "WAL")?;
     conn.pragma_update(None, "foreign_keys", "ON")?;
-    conn.pragma_update(None, "synchronous", "NORMAL")?;
+    // FULL: cada venta terminada (y cada cambio del ticket en curso) queda
+    // escrita en el disco antes de seguir, aunque se vaya la luz justo
+    // después. Con NORMAL, un apagón podía perder la última transacción.
+    conn.pragma_update(None, "synchronous", "FULL")?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     Ok(())
 }
@@ -134,11 +138,12 @@ mod tests {
         drop(db);
         assert!(!dir.join("backups").exists());
 
-        // Simulamos una base vieja (versión 1) y volvemos a abrir: debe respaldar.
+        // Simulamos una base de la versión anterior y volvemos a abrir: debe respaldar.
+        std::fs::remove_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
         {
-            let conn = Connection::open(dir.join("pos.db")).unwrap();
-            conn.pragma_update(None, "user_version", 1).unwrap();
-            conn.execute_batch("DELETE FROM settings; DELETE FROM products; DELETE FROM categories;").unwrap();
+            let mut conn = Connection::open(dir.join("pos.db")).unwrap();
+            MIGRATIONS.to_version(&mut conn, latest_version() as usize - 1).unwrap();
         }
         open(&dir).unwrap();
         let backups = std::fs::read_dir(dir.join("backups")).unwrap().count();

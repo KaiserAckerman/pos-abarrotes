@@ -27,8 +27,10 @@
 | D19 | 2026-12-08 | Repositorio **público** con licencia MIT, sin secretos ni datos reales | Sirve de portafolio y permite que el actualizador descargue los releases del mismo repo |
 | D20 | 2026-12-08 | Los comandos de Rust se declaran en `build.rs` y cada ventana necesita permiso explícito en `capabilities/` | La futura ventana de WhatsApp Web no tendrá acceso a ningún comando |
 | D21 | 2026-12-08 | El avance se lleva en **`docs/ESTADO.md`** (fases, etapa actual, siguientes pasos, historial) y se actualiza al final de cada sesión de trabajo. `CLAUDE.md` en la raíz resume reglas y comandos para Claude Code | Saber en qué va el desarrollo sin leer todo el código ni el historial de PRs |
-| D22 | 2026-12-09 | La **venta en curso vive en memoria, dentro de Rust**, y se guarda en la base de una sola vez al cobrar (1.2). Si el producto ya está en la venta, escanearlo otra vez le suma uno. El − no baja de 1; para quitar está "Quitar", que se puede deshacer | Las partidas guardadas no se borran nunca, y mientras se arma el ticket se agrega y quita todo el tiempo. Cambiar de pestaña no pierde la venta. Si se cierra el programa con una venta a medias, esa venta se pierde (ver pregunta abierta) |
+| D22 | 2026-12-09 | *(Reemplazada en parte por D24: la venta en curso ahora también se guarda en la base.)* La **venta en curso vive en memoria, dentro de Rust**, y se guarda en la base de una sola vez al cobrar (1.2). Si el producto ya está en la venta, escanearlo otra vez le suma uno. El − no baja de 1; para quitar está "Quitar", que se puede deshacer | Las partidas guardadas no se borran nunca, y mientras se arma el ticket se agrega y quita todo el tiempo. Cambiar de pestaña no pierde la venta. Si se cierra el programa con una venta a medias, esa venta se pierde (ver pregunta abierta) |
 | D23 | 2026-12-09 | **Productos de prueba** (32 genéricos, precios inventados) que se cargan y se quitan desde Configuración, no con una migración. Usan códigos EAN-13 con prefijo GS1 **200** (uso interno de tiendas) | Probar la venta sin lector ni catálogo real, sin meter datos falsos en la base de la tienda. Ningún producto real trae el prefijo 200, así que no chocan con el catálogo real |
+| D24 | 2026-12-09 | La **venta en curso se copia a la base en cada cambio** (tabla de trabajo `draft_sale_lines`) y al abrir el programa se recupera tal como estaba, con un aviso. Se vacía en la misma transacción que guarda la venta cobrada, o al cancelarla. La base usa `synchronous = FULL` para que cada cambio quede en el disco aunque se vaya la luz justo después. Reemplaza la parte de D22 que decía que una venta a medias se perdía | El dueño pidió que, si se va la luz con productos escaneados, al volver aparezcan como estaban. Tabla aparte porque `sale_items` nunca se borra. Con `NORMAL`, un apagón podía perder la última transacción |
+| D25 | 2026-12-09 | **Corte de caja uno por día**, lo hace el dueño antes de cerrar la tienda. Cada venta pertenece a la caja abierta (`cash_sessions` sin `closed_at`); la primera venta la abre sola, con fondo en $0. Solo una caja abierta a la vez. El corte (etapa 1.5) la cierra y la siguiente venta abre la del día siguiente. Si un día no se hace el corte, las ventas siguen en la misma caja hasta hacerlo. Folio de venta consecutivo (1, 2, 3…) que no se reinicia | Decisión del dueño: un corte diario en la noche. Abrir la caja sola evita un paso más antes de vender; el fondo y el conteo se capturan en el corte |
 
 ## Ideas reservadas (no se construyen hasta hablarlo con el dueño)
 
@@ -56,10 +58,10 @@
 - [ ] ¿Vende a granel? ¿Maneja fiado? ¿Vende recargas o cobra servicios?
 - [ ] ¿Cuántos productos tiene aproximadamente la tienda?
 - [ ] Precios actuales de impresiones y copias (B/N, color, por hoja).
-- [ ] ¿Se hace corte de caja por turno, por día o ambos?
+- [x] ¿Se hace corte de caja por turno, por día o ambos? Uno por día, en la noche (D25). Falta saber cómo lo hace hoy: fondo de caja, si saca dinero durante el día (retiros) y qué anota.
 - [ ] ¿En modo integrado, la Point Smart 2 permite seguir cobrando a mano sin el POS?
 - [ ] Confirmar si la PC tiene Windows 10 o 11.
-- [ ] Si se va la luz o se cierra el programa con una venta a medias, hoy esa venta se pierde (D22). ¿Hace falta recuperarla al volver a abrir?
+- [x] Si se va la luz o se cierra el programa con una venta a medias, ¿hay que recuperarla? Sí (D24).
 - [ ] Sin roles, cualquiera puede cambiar precios o cancelar ventas cerradas. ¿Basta con la confirmación o conviene un PIN solo para Configuración?
 
 ## Próximos pasos
@@ -68,4 +70,4 @@
 2. Fase 0.5: prueba de tareas con el prototipo v2 frente a los usuarios, y decidir tú o usted.
 3. Fase 0.5: prueba de concepto de WhatsApp Web dentro de Tauri (descargas a la carpeta de impresiones, sesión persistente).
 4. ~~Crear el repositorio con la estructura de `02-arquitectura.md`~~ Hecho: proyecto base con base de datos y migraciones iniciales.
-5. Fase 1: seguir las etapas de `ESTADO.md`. La 1.1 (venta en curso) ya está; sigue la 1.2 (cobrar en efectivo y cerrar la venta en una transacción).
+5. Fase 1: seguir las etapas de `ESTADO.md`. La 1.2 (cobro en efectivo) ya está; sigue la 1.3 (productos).
