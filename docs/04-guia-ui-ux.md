@@ -67,6 +67,14 @@ Mientras el diálogo está abierto, el lector no agrega productos y el teclado d
 - El formulario muestra todo en una sola pantalla: código, nombre, precio, costo (opcional), cómo se vende (pieza, kilo o servicio), categoría (botones con su color, nada de listas desplegables), existencia inicial (solo al dar de alta), mínimo para avisar y "Mostrar como botón rápido en Vender". En el campo de código, el Enter del lector pasa al nombre en lugar de guardar.
 - **Cambiar el precio** pide confirmar con el precio de antes y el nuevo ("Sí, cambiar a $25.00"). **Quitar producto** pide confirmar y aclara que las ventas pasadas no cambian (D26).
 - **Botones rápidos en Vender:** franja "Productos sin código" abajo de la venta, con el nombre, el precio y la franja de color de la categoría. Tocar uno lo agrega a la venta.
+- **Inventario (D27):** al editar un producto, junto a la existencia están **Llegó mercancía** ("¿Cuántos llegaron?", suma) y **Corregir existencia** ("¿Cuántos hay de verdad?" y el motivo con botones: "Conté y no cuadraba", "Se echó a perder o caducó", "Se rompió o se perdió", "Otro motivo"). El diálogo muestra el antes y el después, y el botón dice lo que hace ("Sumar 24 piezas", "Sí, dejar en 20 piezas"). Abajo, "Movimientos recientes" con fecha, qué fue (venta, venta cancelada, llegó mercancía, corrección y su motivo) y la cantidad.
+- **Se están acabando:** si algún producto llegó a su mínimo, arriba de la lista aparece el botón ámbar **Se están acabando (N)**, que deja solo esos productos; **Ver todos los productos** regresa a la lista completa.
+
+## Ventas de hoy (cancelar una venta cobrada)
+
+- En Vender, arriba del total, el botón **Ventas de hoy** abre la lista de ventas de la caja del día (folio, hora, artículos y total; las canceladas dicen "Cancelada" y su total va tachado). Al tocar una se ven sus productos, el pago y el cambio.
+- **Cancelar esta venta** pide confirmar con el folio y el total, y el motivo con botones ("Me equivoqué al cobrar", "El cliente regresó los productos", "Otro motivo"). Al cancelar avisa que los productos regresaron al inventario y cuánto hay que devolver si aplica. Nada se borra (D27).
+- Mientras está abierta esta pantalla, el lector no agrega nada a la venta en curso. **Regresar a Vender** (o Esc) vuelve a la venta tal como estaba.
 
 ## Acceso
 

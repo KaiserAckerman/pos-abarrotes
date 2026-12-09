@@ -1,5 +1,6 @@
 <script lang="ts">
   // Pantalla Productos (etapa 1.3): buscar, alta, edición y "Alta rápida".
+  // Etapa 1.4: filtro "Se están acabando" (en su mínimo o abajo).
   // Con el lector: si el código ya existe se abre para editarlo; si no, se
   // abre el alta con el código ya puesto.
   import { onMount } from "svelte";
@@ -28,7 +29,9 @@
 
   let input = $state<HTMLInputElement>();
   let query = $state("");
-  let list = $state<ProductList>({ products: [], total: 0 });
+  let list = $state<ProductList>({ products: [], total: 0, lowCount: 0 });
+  /** Solo los que se están acabando (en su mínimo o abajo). */
+  let onlyLow = $state(false);
   let categories = $state<Category[]>([]);
   let error = $state<string | null>(null);
   let message = $state<string | null>(null);
@@ -42,7 +45,7 @@
 
   async function refresh() {
     try {
-      list = await catalogList(isCode ? "" : query);
+      list = await catalogList(isCode ? "" : query, onlyLow);
       error = null;
     } catch (e) {
       error = String(e);
@@ -54,11 +57,12 @@
   let seq = 0;
   $effect(() => {
     const text = query;
+    const low = onlyLow;
     if (/^\d+$/.test(text.trim())) return;
     const mine = ++seq;
     const timer = setTimeout(async () => {
       try {
-        const found = await catalogList(text);
+        const found = await catalogList(text, low);
         if (mine === seq) list = found;
       } catch (e) {
         if (mine === seq) error = String(e);
@@ -172,9 +176,17 @@
         </button>
       {/if}
     </form>
-    <p class="label tip">
-      Escanea un código para editarlo. Si no está registrado, se abre el alta con el código ya puesto.
-    </p>
+    <div class="tip-row">
+      <p class="label tip">
+        Escanea un código para editarlo. Si no está registrado, se abre el alta con el código ya puesto.
+      </p>
+      {#if list.lowCount > 0 || onlyLow}
+        <button class="btn low-filter" class:selected={onlyLow} aria-pressed={onlyLow} onclick={() => (onlyLow = !onlyLow)}>
+          <Icon name={onlyLow ? "check" : "warning"} />
+          {onlyLow ? "Ver todos los productos" : `Se están acabando (${list.lowCount})`}
+        </button>
+      {/if}
+    </div>
 
     {#if message}
       <div class="ok" role="status">
@@ -199,8 +211,12 @@
       <p class="empty">Presiona Enter para buscar el código {query.trim()}.</p>
     {:else if list.products.length === 0}
       <p class="empty">
-        {query.trim() ? `No hay productos con "${query.trim()}".` : "Todavía no hay productos."}<br />
-        <span class="label">Toca "Nuevo producto" para agregar uno.</span>
+        {#if onlyLow}
+          No hay productos que se estén acabando{query.trim() ? ` con "${query.trim()}"` : ""}.
+        {:else}
+          {query.trim() ? `No hay productos con "${query.trim()}".` : "Todavía no hay productos."}<br />
+          <span class="label">Toca "Nuevo producto" para agregar uno.</span>
+        {/if}
       </p>
     {:else}
       <div class="head label" aria-hidden="true">
@@ -290,8 +306,27 @@
     outline: none;
     border-bottom-color: var(--color-accent);
   }
+  .tip-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
   .tip {
     margin: 0;
+  }
+  .low-filter {
+    flex: none;
+  }
+  .low-filter :global(.icon) {
+    color: var(--color-warning-icon);
+  }
+  .low-filter.selected {
+    border: 2px solid var(--color-accent);
+    background: var(--color-accent-soft);
+  }
+  .low-filter.selected :global(.icon) {
+    color: var(--color-accent);
   }
   .ok {
     display: flex;

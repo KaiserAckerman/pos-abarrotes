@@ -90,8 +90,8 @@ pos-abarrotes/
 | Módulo | Responsabilidad |
 |---|---|
 | `db` | Conexión SQLite (`rusqlite` con feature `bundled`), modo WAL con `synchronous = FULL` (nada se pierde en un apagón, D24), migraciones al arrancar |
-| `inventory` | Productos, búsqueda por código, alta rápida, movimientos de stock, ajustes |
-| `sales` | Venta en curso (copiada a la base en cada cambio, D24), cálculo de totales, cobro y cierre en una transacción, caja del día (D25), cancelación, corte de caja |
+| `inventory` | Productos y búsqueda (`catalog`), productos de prueba (`demo`), movimientos de stock: entradas, correcciones con motivo e historial (`stock`, D27) |
+| `sales` | Venta en curso (copiada a la base en cada cambio, D24), cálculo de totales, cobro y cierre en una transacción, caja del día (D25), ventas del día y cancelación de ventas cobradas (`history`, D27), corte de caja |
 | `printing` | Listar impresoras, imprimir PDF/imágenes, contar páginas, limpieza de archivos viejos |
 | `scanner` | Escanear a PDF desde la multifuncional (WIA o NAPS2) |
 | `whatsapp` | Abrir WhatsApp Web en un webview e interceptar descargas hacia la bandeja de impresión |

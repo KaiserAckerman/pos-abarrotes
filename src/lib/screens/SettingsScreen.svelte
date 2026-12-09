@@ -74,6 +74,10 @@
         <dd>{formatCents(status.day.totalCents)}</dd>
         <dt class="label">Cobrado en efectivo</dt>
         <dd>{formatCents(status.day.cashCents)}</dd>
+        {#if status.day.cancelledCount > 0}
+          <dt class="label">Ventas canceladas</dt>
+          <dd>{status.day.cancelledCount} (no cuentan en el total)</dd>
+        {/if}
       </dl>
     {:else}
       <p>Todavía no hay ventas en la caja de hoy. Se abre sola con la primera venta.</p>

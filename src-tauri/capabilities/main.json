@@ -25,6 +25,12 @@
     "allow-catalog-create",
     "allow-catalog-update",
     "allow-catalog-deactivate",
-    "allow-quick-products"
+    "allow-quick-products",
+    "allow-stock-receive",
+    "allow-stock-correct",
+    "allow-stock-history",
+    "allow-sales-today",
+    "allow-sale-detail",
+    "allow-sale-cancel-completed"
   ]
 }

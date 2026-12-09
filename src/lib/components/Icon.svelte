@@ -26,6 +26,10 @@
   import cashRegister from "@phosphor-icons/core/assets/regular/cash-register.svg?raw";
   import pencilSimple from "@phosphor-icons/core/assets/regular/pencil-simple.svg?raw";
   import floppyDisk from "@phosphor-icons/core/assets/regular/floppy-disk.svg?raw";
+  import receipt from "@phosphor-icons/core/assets/regular/receipt.svg?raw";
+  import truck from "@phosphor-icons/core/assets/regular/truck.svg?raw";
+  import listChecks from "@phosphor-icons/core/assets/regular/list-checks.svg?raw";
+  import clockCounterClockwise from "@phosphor-icons/core/assets/regular/clock-counter-clockwise.svg?raw";
 
   const icons = {
     "shopping-cart": shoppingCart,
@@ -53,6 +57,10 @@
     "cash-register": cashRegister,
     "pencil-simple": pencilSimple,
     "floppy-disk": floppyDisk,
+    receipt,
+    truck,
+    "list-checks": listChecks,
+    "clock-counter-clockwise": clockCounterClockwise,
   } as const;
 
   export type IconName = keyof typeof icons;

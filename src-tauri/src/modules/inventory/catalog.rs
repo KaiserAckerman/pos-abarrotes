@@ -5,7 +5,7 @@
 //! - Los productos no se borran: "Quitar" los desactiva y libera su código de
 //!   barras, para que el nombre siga apareciendo en las ventas pasadas.
 //! - La existencia solo se captura al dar de alta (movimiento `initial`).
-//!   Después cambia con las ventas y con los ajustes de inventario (etapa 1.4).
+//!   Después cambia con las ventas y con los movimientos de `stock` (1.4).
 //! - El cambio de precio se confirma en la interfaz; las ventas pasadas no
 //!   cambian porque cada partida guarda su propio precio.
 
@@ -72,6 +72,15 @@ pub struct ProductInput {
 pub struct ProductList {
     pub products: Vec<ProductDetail>,
     pub total: usize,
+    /// Cuántos productos de todo el catálogo están en su mínimo o abajo.
+    pub low_count: usize,
+}
+
+impl ProductDetail {
+    /// Ya llegó a su mínimo (o está abajo): "se está acabando".
+    pub fn is_low(&self) -> bool {
+        self.track_stock && self.min_stock_milli.is_some_and(|min| self.stock_milli <= min)
+    }
 }
 
 const DETAIL_SELECT: &str = "SELECT p.id, p.barcode, p.name, p.category_id, c.name, c.color, p.price_cents,
@@ -116,14 +125,21 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<Option<ProductDetail>> {
 ///
 /// Sin texto, todos por nombre. Con texto, igual que la búsqueda de Vender:
 /// cada palabra en el nombre sin importar acentos, o parte del código.
-pub fn list(conn: &Connection, query: &str, limit: usize) -> AppResult<ProductList> {
+/// Con `only_low`, solo los que se están acabando (etapa 1.4).
+pub fn list(conn: &Connection, query: &str, only_low: bool, limit: usize) -> AppResult<ProductList> {
     let query = normalize(query.trim());
     let words: Vec<&str> = query.split_whitespace().collect();
     let sql = format!("{DETAIL_SELECT} WHERE p.active = 1 ORDER BY p.name COLLATE NOCASE");
     let mut stmt = conn.prepare(&sql)?;
     let mut matches: Vec<(bool, ProductDetail)> = Vec::new();
+    let mut low_count = 0;
     for product in stmt.query_map([], detail_from_row)? {
         let product = product?;
+        if product.is_low() {
+            low_count += 1;
+        } else if only_low {
+            continue;
+        }
         if words.is_empty() {
             matches.push((true, product));
             continue;
@@ -137,7 +153,7 @@ pub fn list(conn: &Connection, query: &str, limit: usize) -> AppResult<ProductLi
     }
     matches.sort_by_key(|(starts, _)| !*starts);
     let total = matches.len();
-    Ok(ProductList { products: matches.into_iter().take(limit).map(|(_, p)| p).collect(), total })
+    Ok(ProductList { products: matches.into_iter().take(limit).map(|(_, p)| p).collect(), total, low_count })
 }
 
 /// Productos marcados como botón rápido, por categoría y nombre.
@@ -278,7 +294,8 @@ pub fn create(conn: &mut Connection, input: &ProductInput) -> AppResult<ProductD
     get(conn, id)?.ok_or_else(|| user("No se encontró el producto recién guardado."))
 }
 
-/// Edición de un producto. No cambia la existencia (eso es la etapa 1.4).
+/// Edición de un producto. No cambia la existencia: eso se hace con
+/// "Llegó mercancía" o "Corregir existencia" (`stock`, etapa 1.4).
 pub fn update(conn: &mut Connection, id: i64, input: &ProductInput) -> AppResult<ProductDetail> {
     let tx = conn.transaction()?;
     let active: Option<bool> =
@@ -445,13 +462,24 @@ mod tests {
     fn list_and_quick_products() {
         let mut conn = open_in_memory();
         super::super::demo::load(&mut conn).unwrap();
-        let all = list(&conn, "", 1000).unwrap();
+        let all = list(&conn, "", false, 1000).unwrap();
         // 32 de prueba + 4 servicios sembrados.
         assert_eq!(all.total, 36);
-        assert_eq!(list(&conn, "", 10).unwrap().products.len(), 10);
-        let found = list(&conn, "azucar", 10).unwrap();
+        assert_eq!(list(&conn, "", false, 10).unwrap().products.len(), 10);
+        let found = list(&conn, "azucar", false, 10).unwrap();
         assert_eq!(found.total, 1);
         assert_eq!(found.products[0].category_name.as_deref(), Some("Abarrotes"));
+
+        assert_eq!(all.low_count, 0);
+
+        // Se están acabando: en su mínimo o abajo.
+        conn.execute("UPDATE products SET min_stock_milli = stock_milli WHERE name = 'Azúcar 1 kg'", []).unwrap();
+        conn.execute("UPDATE products SET min_stock_milli = stock_milli - 1000 WHERE name LIKE 'Arroz%'", []).unwrap();
+        let low = list(&conn, "", true, 1000).unwrap();
+        assert_eq!(low.total, 1);
+        assert_eq!(low.low_count, 1);
+        assert_eq!(low.products[0].name, "Azúcar 1 kg");
+        assert!(list(&conn, "refresco", true, 10).unwrap().products.is_empty());
 
         // Los servicios sembrados ya son botones rápidos.
         let quick = quick_products(&conn).unwrap();

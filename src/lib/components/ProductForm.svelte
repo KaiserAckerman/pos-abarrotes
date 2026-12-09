@@ -2,13 +2,18 @@
   // Formulario de alta y edición de un producto (etapa 1.3).
   // Aquí solo se captura; Rust revisa los datos, los limpia y los guarda.
   // Cambiar el precio y quitar el producto piden confirmación (D15, D26).
+  // Al editar, la existencia cambia con "Llegó mercancía" o "Corregir
+  // existencia" y se ven los últimos movimientos (etapa 1.4, D27).
   import { onMount, tick, untrack } from "svelte";
   import Icon from "./Icon.svelte";
+  import StockDialog from "./StockDialog.svelte";
   import {
     catalogCreate,
     catalogDeactivate,
     catalogUpdate,
+    stockHistory,
     type Category,
+    type Movement,
     type ProductDetail,
     type ProductInput,
   } from "../api";
@@ -58,6 +63,57 @@
   /** Confirmaciones: cambio de precio y quitar producto. */
   let confirmPrice = $state<{ input: ProductInput; newCents: number } | null>(null);
   let confirmRemove = $state(false);
+
+  /** Existencia al día (cambia con los movimientos sin cerrar el formulario). */
+  let current = $state<ProductDetail | null>(start.product);
+  let movements = $state<Movement[]>([]);
+  let stockMode = $state<"receive" | "correct" | null>(null);
+  let stockMessage = $state<string | null>(null);
+  /** El producto en el mínimo o abajo. */
+  let isLow = $derived(
+    !!current && current.trackStock && current.minStockMilli !== null && current.stockMilli <= current.minStockMilli,
+  );
+
+  async function loadMovements() {
+    if (!current) return;
+    try {
+      movements = await stockHistory(current.id);
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  function stockDone(updated: ProductDetail, message: string) {
+    current = updated;
+    stockMode = null;
+    stockMessage = message;
+    loadMovements();
+  }
+
+  /** "12 piezas" o "1.500 kg". */
+  function amount(milli: number, u: string): string {
+    return u === "kg" ? formatQty(milli, "kg") : `${formatQty(milli, "piece")} ${Math.abs(milli) === 1000 ? "pieza" : "piezas"}`;
+  }
+
+  /** Qué fue cada movimiento, en palabras. */
+  function movementText(m: Movement): string {
+    switch (m.reason) {
+      case "sale":
+        return m.folio ? `Venta ${m.folio}` : "Venta";
+      case "sale_cancel":
+        return m.folio ? `Se canceló la venta ${m.folio}` : "Venta cancelada";
+      case "purchase":
+        return "Llegó mercancía";
+      case "adjustment":
+        return m.note ? `Corrección: ${m.note}` : "Corrección";
+      case "initial":
+        return "Existencia al dar de alta";
+    }
+  }
+
+  function movementDate(iso: string): string {
+    return new Date(iso).toLocaleString("es-MX", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  }
 
   let barcodeInput: HTMLInputElement;
   let nameInput: HTMLInputElement;
@@ -163,7 +219,7 @@
   }
 
   function onKeydown(event: KeyboardEvent) {
-    if (event.key !== "Escape" || busy) return;
+    if (event.key !== "Escape" || busy || stockMode) return;
     if (confirmPrice) confirmPrice = null;
     else if (confirmRemove) confirmRemove = false;
   }
@@ -174,6 +230,7 @@
     // Con código ya puesto (Alta rápida) o al editar: el nombre.
     if (isNew && !barcode) barcodeInput.focus();
     else nameInput.focus();
+    loadMovements();
   });
 </script>
 
@@ -233,6 +290,61 @@
       </div>
     </label>
 
+    {#if tracksStock}
+      {#if isNew}
+        <label class="field">
+          <span class="label">Existencia inicial ({qtyUnit}, opcional)</span>
+          <input bind:value={initialStock} inputmode="decimal" autocomplete="off" placeholder="¿Cuántos hay ahora?" />
+        </label>
+      {:else if current}
+        <div class="field wide">
+          <span class="label">Existencia (baja sola con cada venta)</span>
+          <div class="stock-row">
+            <span class="readonly" class:low={isLow}>
+              {amount(current.stockMilli, current.unit)}
+              {#if isLow}<span class="low-tag"><Icon name="warning" size={24} />Se está acabando</span>{/if}
+            </span>
+            <button type="button" class="btn" onclick={() => ((stockMode = "receive"), (stockMessage = null))}>
+              <Icon name="truck" />
+              Llegó mercancía
+            </button>
+            <button type="button" class="btn" onclick={() => ((stockMode = "correct"), (stockMessage = null))}>
+              <Icon name="list-checks" />
+              Corregir existencia
+            </button>
+          </div>
+          {#if stockMessage}
+            <div class="ok" role="status"><Icon name="check-circle" /><span>{stockMessage}</span></div>
+          {/if}
+        </div>
+      {/if}
+      <label class="field">
+        <span class="label">Avisar cuando queden ({qtyUnit}, opcional)</span>
+        <input bind:value={minStock} inputmode="decimal" autocomplete="off" placeholder="Ejemplo: 3" />
+      </label>
+    {/if}
+
+    {#if tracksStock && current && current.trackStock}
+      <div class="field wide stock-box">
+        <span class="label history-title"><Icon name="clock-counter-clockwise" size={24} />Movimientos recientes</span>
+        {#if movements.length === 0}
+          <span class="hint">Todavía no hay movimientos.</span>
+        {:else}
+          <ul class="history">
+            {#each movements as m (m.id)}
+              <li>
+                <span class="when label">{movementDate(m.createdAt)}</span>
+                <span class="what">{movementText(m)}</span>
+                <span class="qty" class:minus={m.qtyMilli < 0}>
+                  {m.qtyMilli > 0 ? "+" : "−"}{amount(Math.abs(m.qtyMilli), current.unit)}
+                </span>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </div>
+    {/if}
+
     <fieldset class="field wide">
       <legend class="label">Cómo se vende</legend>
       <div class="choices">
@@ -269,25 +381,6 @@
       </div>
     </fieldset>
 
-    {#if tracksStock}
-      {#if isNew}
-        <label class="field">
-          <span class="label">Existencia inicial ({qtyUnit}, opcional)</span>
-          <input bind:value={initialStock} inputmode="decimal" autocomplete="off" placeholder="¿Cuántos hay ahora?" />
-        </label>
-      {:else if product}
-        <div class="field">
-          <span class="label">Existencia</span>
-          <span class="readonly">{formatQty(product.stockMilli, product.unit)} {product.unit === "kg" ? "" : "piezas"}</span>
-          <span class="hint">Baja sola con cada venta. Los ajustes de inventario llegan en una versión próxima.</span>
-        </div>
-      {/if}
-      <label class="field">
-        <span class="label">Avisar cuando queden ({qtyUnit}, opcional)</span>
-        <input bind:value={minStock} inputmode="decimal" autocomplete="off" placeholder="Ejemplo: 3" />
-      </label>
-    {/if}
-
     <div class="field wide">
       <button type="button" class="choice toggle" class:selected={quickButton} aria-pressed={quickButton} onclick={() => (quickButton = !quickButton)}>
         <span class="box">{#if quickButton}<Icon name="check" size={24} />{/if}</span>
@@ -312,6 +405,10 @@
     {/if}
   </footer>
 </form>
+
+{#if stockMode && current}
+  <StockDialog product={current} mode={stockMode} onDone={stockDone} onClose={() => (stockMode = null)} />
+{/if}
 
 {#if confirmPrice && product}
   <div class="overlay">
@@ -489,6 +586,70 @@
   }
   .toggle.selected .box {
     border-color: var(--color-accent);
+  }
+
+  .readonly.low {
+    color: var(--color-warning-icon);
+  }
+  .low-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin-left: var(--space-3);
+    font-size: var(--text-label);
+  }
+  .stock-box {
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-divider);
+    border-radius: var(--radius-control);
+  }
+  .stock-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-3);
+  }
+  .stock-row .readonly {
+    min-width: 200px;
+  }
+  .stock-row .btn :global(.icon) {
+    color: var(--color-accent);
+  }
+  .ok {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+    border: 1px solid var(--color-primary);
+    border-radius: var(--radius-control);
+    background: var(--color-primary-soft);
+    color: var(--color-primary-ink);
+  }
+  .history-title {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .history {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .history li {
+    display: grid;
+    grid-template-columns: 190px 1fr auto;
+    gap: var(--space-3);
+    align-items: baseline;
+    padding: var(--space-1) 0;
+    border-bottom: 1px solid var(--color-divider);
+  }
+  .history .qty {
+    font-weight: var(--weight-semibold);
+    color: var(--color-primary-ink);
+  }
+  .history .qty.minus {
+    color: var(--color-foreground);
   }
 
   .actions {

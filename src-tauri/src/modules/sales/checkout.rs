@@ -41,6 +41,8 @@ pub struct DaySummary {
     pub total_cents: i64,
     /// Efectivo cobrado (ya descontado el cambio).
     pub cash_cents: i64,
+    /// Ventas cobradas que luego se cancelaron (no suman en el total).
+    pub cancelled_count: i64,
 }
 
 /// La caja abierta, si hay.
@@ -162,7 +164,7 @@ pub fn complete_cash_sale(conn: &mut Connection, sale: &CurrentSale, cash_receiv
 /// Ventas y efectivo de la caja abierta.
 pub fn day_summary(conn: &Connection) -> AppResult<DaySummary> {
     let Some((session_id, opened_at)) = open_session(conn)? else {
-        return Ok(DaySummary { opened_at: None, sale_count: 0, total_cents: 0, cash_cents: 0 });
+        return Ok(DaySummary { opened_at: None, sale_count: 0, total_cents: 0, cash_cents: 0, cancelled_count: 0 });
     };
     let (sale_count, total_cents): (i64, i64) = conn.query_row(
         "SELECT COUNT(*), COALESCE(SUM(total_cents), 0) FROM sales
@@ -177,7 +179,12 @@ pub fn day_summary(conn: &Connection) -> AppResult<DaySummary> {
         [session_id],
         |r| r.get(0),
     )?;
-    Ok(DaySummary { opened_at: Some(opened_at), sale_count, total_cents, cash_cents })
+    let cancelled_count: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM sales WHERE cash_session_id = ?1 AND status = 'cancelled'",
+        [session_id],
+        |r| r.get(0),
+    )?;
+    Ok(DaySummary { opened_at: Some(opened_at), sale_count, total_cents, cash_cents, cancelled_count })
 }
 
 /// 1550 → "$15.50" (solo para mensajes de error).
