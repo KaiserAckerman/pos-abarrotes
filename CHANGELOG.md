@@ -7,6 +7,9 @@ Notas de cada versión en español sencillo.
 - Pestaña nueva **WhatsApp**, dentro del mismo programa (sin ventana aparte). La primera vez se escanea el código con el celular y después ya no lo vuelve a pedir. Tiene un botón "Volver a cargar WhatsApp" por si se traba.
 - Pestaña **Impresiones**: lo que se descarga en WhatsApp (documentos y fotos) llega solo a la lista "Archivos que llegaron", con botón "Abrir" para verlo e imprimirlo con el programa de la computadora. La pestaña avisa cuántos archivos nuevos llegaron.
 - Impresiones y WhatsApp siempre están; no hay que encenderlos.
+- Impresiones: cada archivo muestra su miniatura (fotos y primera hoja de los PDF, con cuántas hojas tiene) y "Ver" lo abre en grande.
+- Impresiones: se pueden elegir varios archivos (o "Elegir los de hoy") e imprimirlos juntos con "Imprimir". Cada foto u hoja sale ajustada a la hoja, y las fotos acostadas se giran solas. Se abre la ventana de impresión para elegir impresora, copias y color.
+- WhatsApp: "Descargar todo" en un grupo de fotos manda un .zip; ahora el programa lo abre solo y las fotos aparecen sueltas en Impresiones.
 - Los enlaces que mandan por WhatsApp se abren en el navegador, no dentro del programa.
 
 ## 0.2.0 (2026-12-10)

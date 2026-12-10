@@ -126,6 +126,7 @@ pub fn run() {
             commands::whatsapp_hide,
             commands::whatsapp_reload,
             commands::print_files,
+            commands::print_file_bytes,
             commands::print_file_open,
             commands::print_folder_open,
         ])

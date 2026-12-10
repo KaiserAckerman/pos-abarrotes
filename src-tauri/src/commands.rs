@@ -641,6 +641,14 @@ pub fn print_files(db: State<'_, Db>) -> AppResult<PrintFolder> {
     Ok(PrintFolder { path: dir.display().to_string(), files: printing::list(&dir)? })
 }
 
+/// Contenido de un archivo de la carpeta de impresiones, para la vista
+/// previa y para imprimir (D37). Va como bytes, no como texto.
+#[tauri::command]
+pub fn print_file_bytes(db: State<'_, Db>, name: String) -> AppResult<tauri::ipc::Response> {
+    let bytes = printing::read(&print_dir(&db)?, &name)?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 /// Abre un archivo de la carpeta con su programa (el visor de PDF, Fotos,
 /// Word…). Mientras no exista la vista previa (siguiente etapa), así se
 /// imprime.
