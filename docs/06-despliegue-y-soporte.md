@@ -61,6 +61,8 @@ En la computadora del desarrollador, en PowerShell, dentro de la carpeta del pro
 ### Si el programa no abre sus datos
 Si la base no se puede abrir al arrancar (por ejemplo, una migración que falla en una versión nueva, o una base de una versión más nueva que el programa), el programa muestra "El programa no pudo abrir sus datos" con las rutas de los datos y del registro de errores, en lugar de cerrarse (D34). Las migraciones van en una sola transacción, así que la base queda como estaba: la salida es publicar una versión corregida (o reinstalar la anterior, si la base no se migró).
 
+Si la base es **más nueva** que el programa (se instaló encima un instalador viejo, o en la PC de desarrollo, donde `npm run tauri dev` y el programa instalado usan la misma base), esa pantalla busca la versión más reciente publicada y la instala sola, sin tocar la base (D40). Sin internet, lo dice y deja un botón para reintentar. Esto funciona desde la 0.3.1; con un instalador anterior hay que instalar a mano el más reciente desde Releases.
+
 ## Soporte remoto
 
 **Herramienta:** RustDesk (open source y gratuito).

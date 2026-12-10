@@ -6,7 +6,7 @@
 //   pasa nada: queda el aviso en Configuración.
 // - Con el programa ya abierto: se revisa cada 6 horas y, si hay versión
 //   nueva, solo aparece el aviso en Configuración ("Versión nueva").
-import { updateCheck, updateInstall, type UpdateCheck, type UpdateProgress } from "./api";
+import { startupUpdateInstall, updateCheck, updateInstall, type UpdateCheck, type UpdateProgress } from "./api";
 
 /** Cuánto esperar después de abrir antes de buscar (que la ventana cargue). */
 const STARTUP_DELAY_MS = 3_000;
@@ -37,16 +37,17 @@ export async function checkForUpdates(): Promise<UpdateCheck> {
 
 /**
  * Instala la versión encontrada. Mientras tanto se muestra la pantalla de
- * avance (UpdateOverlay). En Windows el programa se cierra y se vuelve a
+ * avance (UpdateOverlay). `dataTooNew`: el programa no abrió porque sus
+ * datos son de una versión más nueva (se instala sin respaldo). En Windows el programa se cierra y se vuelve a
  * abrir, así que si esta función regresa es porque algo falló.
  */
-export async function installUpdate(automatic: boolean): Promise<void> {
+export async function installUpdate(automatic: boolean, dataTooNew = false): Promise<void> {
   const version = updates.last?.available?.version;
   if (!version || updates.installing) return;
   updates.installError = null;
   updates.installing = { version, automatic, progress: null };
   try {
-    await updateInstall((p) => {
+    await (dataTooNew ? startupUpdateInstall : updateInstall)((p) => {
       if (updates.installing) updates.installing.progress = p;
     });
   } catch (e) {

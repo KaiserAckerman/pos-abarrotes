@@ -71,6 +71,7 @@ pub fn run() {
                     tracing::error!(error = ?e, "no se pudo abrir la base de datos");
                     app.manage(commands::StartupProblem(Some(commands::StartupInfo {
                         detail: commands::startup_detail(&e),
+                        too_new: commands::is_too_new(&e),
                         data_dir: data_dir.display().to_string(),
                         log_dir: log_dir.display().to_string(),
                     })));
@@ -122,6 +123,7 @@ pub fn run() {
             commands::backup_restore,
             commands::update_check,
             commands::update_install,
+            commands::startup_update_install,
             commands::whatsapp_show,
             commands::whatsapp_hide,
             commands::whatsapp_reload,

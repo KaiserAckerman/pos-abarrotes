@@ -638,6 +638,48 @@ mod tests {
     }
 
     #[test]
+    fn restore_de_un_respaldo_viejo_lo_pone_al_dia_y_uno_mas_nuevo_se_rechaza() {
+        let dir = temp_dir("viejo");
+        let db = db::open(&dir.join("datos")).unwrap();
+        let local = local_dir(&db.path);
+
+        // Un respaldo como los de la 0.1.0 (esquema 5), con un producto.
+        let old = dir.join("pos-manual-2026-12-09-120000.db");
+        {
+            let mut c = Connection::open(&old).unwrap();
+            db::migrate_to(&mut c, 5);
+            c.execute("INSERT INTO products (name, price_cents) VALUES ('Del respaldo viejo', 1500)", []).unwrap();
+        }
+        let mut conn = db.conn.lock().unwrap();
+        restore(&mut conn, &old, &local).unwrap();
+        assert_eq!(db::schema_version(&conn).unwrap(), db::latest_version());
+        let found: i64 = conn
+            .query_row("SELECT COUNT(*) FROM products WHERE name = 'Del respaldo viejo'", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(found, 1);
+        // Lo que agregaron las migraciones nuevas ya está (0007: chat de cada archivo).
+        let has_sender: bool = conn
+            .query_row("SELECT EXISTS (SELECT 1 FROM pragma_table_info('print_jobs') WHERE name = 'sender_name')", [], |r| r.get(0))
+            .unwrap();
+        assert!(has_sender);
+
+        // Uno de una versión más nueva del programa no se restaura y no cambia nada.
+        let newer = dir.join("pos-manual-2026-12-31-120000.db");
+        {
+            let c = Connection::open(&newer).unwrap();
+            c.execute("CREATE TABLE products (id INTEGER)", []).unwrap();
+            c.pragma_update(None, "user_version", db::latest_version() + 1).unwrap();
+        }
+        let before: i64 = conn.query_row("SELECT COUNT(*) FROM products", [], |r| r.get(0)).unwrap();
+        let err = restore(&mut conn, &newer, &local).unwrap_err().to_string();
+        assert!(err.contains("más nueva"), "{err}");
+        let after: i64 = conn.query_row("SELECT COUNT(*) FROM products", [], |r| r.get(0)).unwrap();
+        assert_eq!(before, after);
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn restore_rejects_files_that_are_not_backups() {
         let dir = temp_dir("bad");
         let db = db::open(&dir.join("datos")).unwrap();

@@ -12,7 +12,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { PRINT_FILE_ARRIVED } from "./lib/api";
   import UpdateOverlay from "./lib/components/UpdateOverlay.svelte";
-  import { startAutomaticUpdates, updates } from "./lib/updates.svelte";
+  import { checkForUpdates, installUpdate, startAutomaticUpdates, updates } from "./lib/updates.svelte";
 
   type ScreenId = "sale" | "products" | "cash" | "printing" | "whatsapp" | "reports" | "settings";
 
@@ -95,6 +95,29 @@
     }
   }
 
+  /**
+   * Los datos son de una versión más nueva del programa (por ejemplo, se
+   * instaló un instalador viejo encima): se busca la versión más reciente y
+   * se instala sola.
+   */
+  let rescue = $state<"searching" | "none" | "failed" | null>(null);
+
+  async function installNewest() {
+    rescue = "searching";
+    try {
+      const result = await checkForUpdates();
+      if (!result.available) {
+        rescue = "none";
+        return;
+      }
+      await installUpdate(true, true);
+      // Si regresa es porque algo falló.
+      rescue = "failed";
+    } catch {
+      rescue = "failed";
+    }
+  }
+
   onMount(async () => {
     try {
       const problem = await getStartupProblem();
@@ -102,6 +125,7 @@
     } catch {
       startup = "ok";
     }
+    if (typeof startup === "object" && startup.tooNew) installNewest();
     if (startup !== "ok") return;
     refreshStatus();
     // Aviso en la pestaña Impresiones cuando llega un archivo de WhatsApp.
@@ -123,10 +147,28 @@
         Las ventas y los productos guardados <strong>no se borraron</strong>. Mientras se arregla, anota las ventas en
         papel.
       </p>
-      <ol>
-        <li>Cierra el programa y vuelve a abrirlo.</li>
-        <li>Si sigue igual, llama a quien te da soporte y léele este mensaje.</li>
-      </ol>
+      {#if startup.tooNew}
+        {#if rescue === "searching"}
+          <p class="rescue"><Icon name="arrows-clockwise" />Buscando la versión más reciente para instalarla…</p>
+        {:else}
+          <p class="rescue">
+            <Icon name="warning" />
+            {rescue === "none"
+              ? "No se encontró una versión más nueva para instalar."
+              : "No se pudo instalar la versión más reciente. Revisa que haya internet."}
+          </p>
+          <button class="btn btn-primary" onclick={installNewest}>
+            <Icon name="arrows-clockwise" />
+            Buscar e instalar la versión más reciente
+          </button>
+          <p>Si sigue igual, llama a quien te da soporte y léele este mensaje.</p>
+        {/if}
+      {:else}
+        <ol>
+          <li>Cierra el programa y vuelve a abrirlo.</li>
+          <li>Si sigue igual, llama a quien te da soporte y léele este mensaje.</li>
+        </ol>
+      {/if}
       <dl class="paths">
         <dt>Datos</dt>
         <dd>{startup.dataDir}</dd>
@@ -222,6 +264,15 @@
   }
   .problem h1 :global(.icon) {
     color: var(--color-destructive);
+  }
+  .rescue {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    font-weight: var(--weight-semibold);
+  }
+  .rescue :global(.icon) {
+    color: var(--color-accent);
   }
   .problem-detail {
     font-weight: var(--weight-semibold);
