@@ -3,7 +3,7 @@
 > Este archivo dice **en qué va el proyecto**. Se actualiza al final de cada sesión de trabajo, en el mismo PR (regla de `CLAUDE.md`). Las fases vienen de `01-vision-y-alcance.md`; la fase 1 se dividió en etapas para poder avanzar una por PR.
 
 **Última actualización:** 2026-12-10
-**Versión del código:** 0.1.0 (lista para publicar con la etiqueta `v0.1.0`)
+**Versión del código:** 0.1.1 (lista para publicar con la etiqueta `v0.1.1`). La `v0.1.0` se etiquetó pero su Release no se pudo crear (ver Siguientes pasos).
 **Etapa actual:** Fase 1, etapa **1.8 · Actualizaciones** en revisión: el código y la llave pública están listos; falta publicar la primera versión (etiqueta `v0.1.0`) y probar una actualización real (pasos en `06-despliegue-y-soporte.md`). Las etapas 1.6 y 1.7 ya se probaron en Windows y quedaron bien. Sigue la **1.9 · Puesta en marcha**.
 
 ## Fases y etapas
@@ -55,7 +55,7 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 ## Siguientes pasos
 
 1. **Secretos de firma en GitHub** (`TAURI_SIGNING_PRIVATE_KEY` y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`): los pone el dueño (pasos en `06`, "Llave de firma"). La llave pública ya está en `tauri.conf.json` (PR #13). Si faltan, la Action de publicar falla antes de compilar y lo dice.
-2. **Publicar la primera versión y probar el actualizador**: ya está todo en `main` (PR #13); etiquetar `v0.1.0` (pasos en `06`, "Cómo publicar una versión") y revisar que la Action termine (Windows y Mac) y el Release tenga `...-setup.exe`, `..._universal.dmg`, `.app.tar.gz`, los `.sig` y `latest.json`. Instalar ese `setup.exe` en Windows; luego publicar una `0.1.1` pequeña y ver que al abrir el programa instalado se actualiza solo a la 0.1.1 (y que con una venta a medias no lo hace y solo avisa en Configuración), que se vuelve a abrir en 0.1.1 y en Respaldos aparece "Antes de instalar una actualización".
+2. **Publicar la 0.1.1 y probar el actualizador.** Con la `v0.1.0` la Action compiló y firmó bien, pero GitHub respondió "Resource not accessible by integration" al crear el Release, aunque el token tenía `Contents: write`, el repositorio tiene "Read and write permissions" y no hay rulesets (tres intentos, todos reintentos de la misma ejecución). La 0.1.1 (PR #16) es una ejecución nueva. Si vuelve a fallar, plan B: un token personal de GitHub de grano fino (solo este repositorio, `Contents: Read and write`) guardado como secreto `RELEASE_TOKEN` y pasado a `tauri-action` como `GITHUB_TOKEN`. Cuando una versión quede publicada, instalarla y publicar otra para probar la actualización automática.
 3. **Puesta en marcha (1.9):** prueba con los usuarios, instalador en la PC de la tienda (desde el Release), carga del catálogo real (fuera del repo, con `docs/ejemplos/catalogo-de-prueba.xlsx` como plantilla), **quitar los productos de prueba**, poner precio a los servicios y versión 1.0.0.
 4. **Preguntar al dueño cómo hace hoy el corte** (fondo, si saca dinero durante el día y qué anota). El programa ya lo permite todo como opcional (D28); con la respuesta se ajustan textos y sugerencias.
 5. **Poner precio a los servicios** (Copia, Impresión, Escaneo) desde Productos cuando el dueño diga sus precios. Hoy dicen "Sin precio" y con total $0 no se puede cobrar.
@@ -104,3 +104,4 @@ La lista completa de preguntas está en `07-decisiones-y-pendientes.md`.
 | 2026-12-10 | #13 | Llave pública de las actualizaciones en `tauri.conf.json` y CHANGELOG de la 0.1.0 con fecha: lista para publicar con la etiqueta `v0.1.0`. |
 | 2026-12-10 | #14 | README con enlace para descargar el instalador y cómo publicar versiones. |
 | 2026-12-10 | #15 | La Action de publicar también compila un `.dmg` universal para Mac y el README dice qué archivo bajar en cada sistema (D33). |
+| 2026-12-10 | #16 | Versión 0.1.1 (primera con `.dmg` de Mac) y acciones de checkout y setup-node en v6 (las v4 usaban Node 20, ya obsoleto). |

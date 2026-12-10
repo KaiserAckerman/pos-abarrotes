@@ -2,6 +2,11 @@
 
 Notas de cada versión en español sencillo.
 
+## 0.1.1 (2026-12-10)
+
+- Instalador para Mac (`.dmg`), para probar y mostrar el programa.
+- Mejoras internas en la forma de publicar versiones nuevas.
+
 ## 0.1.0 (2026-12-10)
 
 - Proyecto base: ventana del programa con pestañas Vender, Productos y Configuración.
@@ -43,4 +48,3 @@ Notas de cada versión en español sencillo.
 - Al abrir, si hay internet y una versión nueva, el programa se actualiza solo: guarda un respaldo, muestra el avance y se vuelve a abrir ya actualizado. Si había una venta a medias, no se actualiza.
 - Si el programa ya estaba abierto, revisa cada 6 horas y solo avisa: la pestaña Configuración dice "Versión nueva".
 - Un solo instalador (`...-setup.exe`), que no pide permisos de administrador.
-- Instalador para Mac (`.dmg`), para probar y mostrar el programa.
