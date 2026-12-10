@@ -3,8 +3,8 @@
 > Este archivo dice **en qué va el proyecto**. Se actualiza al final de cada sesión de trabajo, en el mismo PR (regla de `CLAUDE.md`). Las fases vienen de `01-vision-y-alcance.md`; la fase 1 se dividió en etapas para poder avanzar una por PR.
 
 **Última actualización:** 2026-12-10
-**Versión del código:** 0.1.2 (publicada, Windows y Mac). Lo nuevo de la 1.9 va en `CHANGELOG.md` como `0.2.0 (sin publicar)`.
-**Etapa actual:** Fase 1, etapa **1.9 · Puesta en marcha**. La parte de código ya está (PR #18: peso de productos por kilo, plantilla de Excel, pantalla si la base no abre, guía `docs/puesta-en-marcha.md`, D34). Falta hacerla en la tienda siguiendo esa guía y publicar la 1.0.0. La 1.8 se probó de verdad: la 0.1.1 se actualizó sola a la 0.1.2.
+**Versión del código:** 0.2.0 (lista para publicar con la etiqueta `v0.2.0`). Publicada: 0.1.2 (Windows y Mac).
+**Etapa actual:** Fase 1, etapa **1.9 · Puesta en marcha**. La parte de código ya está (PR #18: peso de productos por kilo, plantilla de Excel, pantalla si la base no abre, guía `docs/puesta-en-marcha.md`, D34). El dueño del proyecto la probó y quedó bien; va en la versión 0.2.0 (PR #19). Falta hacerla en la tienda siguiendo esa guía y publicar la 1.0.0. La 1.8 se probó de verdad: la 0.1.1 se actualizó sola a la 0.1.2.
 
 ## Fases y etapas
 
@@ -54,7 +54,7 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 
 ## Siguientes pasos
 
-1. **Probar la 1.9** con `npm run tauri dev` (PR #18): cargar los productos de prueba, dar de alta un producto "Por kilo" con botón rápido, venderlo y poner su peso; descargar la plantilla en Cargar desde Excel. Si queda bien, publicar la **0.2.0** (`node scripts/version.mjs 0.2.0`, fecha en `CHANGELOG.md`, PR, merge y etiqueta `v0.2.0`).
+1. **Publicar la 0.2.0:** después de fusionar el PR #19, crear la etiqueta `v0.2.0` sobre `main` (pasos en `06`, "Cómo publicar una versión") y ver que la PC con la 0.1.2 se actualiza sola al abrir.
 2. **Puesta en marcha en la tienda** con la lista de `docs/puesta-en-marcha.md`: fase 0 (ESU, RustDesk, Google Drive, lector), instalar desde el Release, quitar los productos de prueba, cargar el catálogo real (preparado fuera del repo con la plantilla), elegir la carpeta de respaldos y la prueba con los usuarios.
 3. **Versión 1.0.0** cuando la prueba en la tienda salga bien. Con eso se cierra la fase 1.
 4. **Preguntar al dueño:** precios de los servicios (Copia, Impresión, Escaneo; hoy "Sin precio" y con total $0 no se puede cobrar) y cómo hace hoy el corte (fondo, si saca dinero, qué anota; el programa ya lo permite como opcional, D28).
@@ -108,3 +108,4 @@ La lista completa de preguntas está en `07-decisiones-y-pendientes.md`.
 | 2026-12-10 | #16 | Versión 0.1.1 (primera con `.dmg` de Mac) y acciones de checkout y setup-node en v6 (las v4 usaban Node 20, ya obsoleto). |
 | 2026-12-10 | #17 | Versión 0.1.2: aviso "Se actualizó el programa a la versión…" al abrir después de una actualización (para probar el actualizador). |
 | 2026-12-10 | #18 | Etapa 1.9 (parte de código): "¿Cuánto pesó?" para productos por kilo, "Descargar plantilla" en Cargar desde Excel, pantalla si la base no abre y guía `docs/puesta-en-marcha.md` (D34). La 1.8 queda probada (0.1.1 → 0.1.2 se actualizó sola). |
+| 2026-12-10 | #19 | Versión 0.2.0 (peso por kilo, plantilla de Excel y aviso si no abre), lista para la etiqueta `v0.2.0`. |
