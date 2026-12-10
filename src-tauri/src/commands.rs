@@ -25,6 +25,38 @@ use crate::modules::{inventory, settings};
 #[derive(Default)]
 pub struct SaleState(pub Mutex<CurrentSale>);
 
+/// Si la base no abrió al arrancar, qué pasó y dónde están los archivos para
+/// que soporte lo revise (1.9). `None` si todo abrió bien.
+pub struct StartupProblem(pub Option<StartupInfo>);
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StartupInfo {
+    pub detail: String,
+    pub data_dir: String,
+    pub log_dir: String,
+}
+
+/// Mensaje para la pantalla de "no se pudo abrir": si la base es de una
+/// versión más nueva del programa lo dice, porque la salida es otra
+/// (instalar la versión nueva, no la vieja).
+pub fn startup_detail(e: &AppError) -> String {
+    use rusqlite_migration::{Error, MigrationDefinitionError};
+    match e {
+        AppError::Migration(Error::MigrationDefinition(MigrationDefinitionError::DatabaseTooFarAhead)) => {
+            "La base de datos es de una versión más nueva del programa. Instala la versión más reciente.".into()
+        }
+        other => other.to_string(),
+    }
+}
+
+/// Lo primero que pregunta la interfaz al abrir: si la base no abrió, no se
+/// dibujan las pantallas (todos los demás comandos la necesitan).
+#[tauri::command]
+pub fn startup_problem(problem: State<'_, StartupProblem>) -> Option<StartupInfo> {
+    problem.0.clone()
+}
+
 /// Cuántos resultados muestra la búsqueda por nombre.
 const SEARCH_LIMIT: usize = 8;
 
@@ -132,6 +164,13 @@ pub fn sale_add_product(db: State<'_, Db>, sale: State<'_, SaleState>, product_i
 #[tauri::command]
 pub fn sale_change_qty(db: State<'_, Db>, sale: State<'_, SaleState>, line_id: u64, delta: i64) -> AppResult<SaleView> {
     update_sale(&db, &sale, |current, _| current.change_qty(line_id, delta))
+}
+
+/// Peso de un producto por kilo (o piezas exactas), capturado con el
+/// teclado numérico.
+#[tauri::command]
+pub fn sale_set_qty(db: State<'_, Db>, sale: State<'_, SaleState>, line_id: u64, qty_milli: i64) -> AppResult<SaleView> {
+    update_sale(&db, &sale, |current, _| current.set_qty(line_id, qty_milli))
 }
 
 /// Botón "Quitar" de un renglón.
@@ -259,6 +298,19 @@ pub fn catalog_import(db: State<'_, Db>, file_name: String, bytes: Vec<u8>) -> A
     tracing::info!(file = %file_name, new = summary.new_count, updated = summary.updated_count,
         problems = summary.problem_count, "catálogo cargado desde archivo");
     Ok(summary)
+}
+
+/// "Descargar plantilla" en Cargar desde Excel (1.9): guarda un CSV con
+/// los encabezados en la carpeta Descargas y regresa dónde quedó.
+#[tauri::command]
+pub fn catalog_template(app: tauri::AppHandle) -> AppResult<String> {
+    use tauri::Manager;
+    let dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().document_dir())
+        .map_err(|_| AppError::User("No se encontró la carpeta Descargas.".into()))?;
+    Ok(import::save_template(&dir)?.display().to_string())
 }
 
 /// Botones rápidos de la pantalla Vender.

@@ -6,6 +6,7 @@
   import Icon from "../components/Icon.svelte";
   import CashDialog from "../components/CashDialog.svelte";
   import TodaySales from "../components/TodaySales.svelte";
+  import WeightDialog from "../components/WeightDialog.svelte";
   import {
     getCurrentSale,
     getQuickProducts,
@@ -20,6 +21,7 @@
     type Product,
     type ProductDetail,
     type Receipt,
+    type SaleLine,
     type SaleView,
   } from "../api";
   import { formatCents } from "../utils/money";
@@ -65,7 +67,9 @@
   let confirmingCancel = $state(false);
   /** "Ventas de hoy" abierto (etapa 1.4): el escaneo no agrega nada mientras. */
   let showingSales = $state(false);
-  let dialogOpen = $derived(paying || confirmingCancel || showingSales);
+  /** Renglón de un producto por kilo al que se le está poniendo el peso (1.9). */
+  let weighing = $state<SaleLine | null>(null);
+  let dialogOpen = $derived(paying || confirmingCancel || showingSales || weighing !== null);
   /** Última venta terminada (su cambio se queda a la vista hasta la siguiente). */
   let lastReceipt = $state<Receipt | null>(null);
   /** Aviso grande de "Venta terminada" durante un momento. */
@@ -98,14 +102,32 @@
   }
 
   /** Ejecuta una acción sobre la venta y muestra el error en el aviso si falla. */
-  async function run(action: () => Promise<SaleView>) {
+  async function run(action: () => Promise<SaleView>): Promise<SaleView | null> {
     try {
       notice = null;
       unknownCode = null;
-      await show(await action());
+      const view = await action();
+      await show(view);
+      return view;
     } catch (e) {
       notice = String(e);
+      return null;
     }
+  }
+
+  /** Si lo que se acaba de agregar se vende por kilo, pide el peso. */
+  function askWeight(view: SaleView | null) {
+    const line = view?.lines.find((l) => l.lineId === view.lastLineId);
+    if (line?.unit === "kg") {
+      clearInput();
+      weighing = line;
+    }
+  }
+
+  async function weighed(view: SaleView) {
+    weighing = null;
+    await show(view);
+    keepFocus();
   }
 
   function clearInput() {
@@ -147,6 +169,7 @@
         unknownCode = result.found ? null : text;
         if (result.found) sound.ok();
         else sound.bad();
+        if (result.found) askWeight(result.sale);
       } catch (e) {
         notice = String(e);
         sound.bad();
@@ -168,15 +191,17 @@
   async function addQuick(product: ProductDetail) {
     if (dialogOpen) return;
     clearInput();
-    await run(() => saleAddProduct(product.id));
+    const view = await run(() => saleAddProduct(product.id));
     if (!notice) sound.ok();
+    askWeight(view);
     input?.focus();
   }
 
   async function addFromSearch(product: Product) {
     clearInput();
-    await run(() => saleAddProduct(product.id));
+    const view = await run(() => saleAddProduct(product.id));
     if (!notice) sound.ok();
+    askWeight(view);
     input?.focus();
   }
 
@@ -190,6 +215,7 @@
     clearInput();
     paying = false;
     confirmingCancel = false;
+    weighing = null;
     keepFocus();
   }
 
@@ -338,8 +364,14 @@
           <li class="line" class:recent={line.lineId === sale.lastLineId}>
             <div class="what">
               <span class="name">{line.name}</span>
-              <span class="label">{formatCents(line.unitPriceCents)} cada uno</span>
+              <span class="label">{formatCents(line.unitPriceCents)} {line.unit === "kg" ? "el kilo" : "cada uno"}</span>
             </div>
+            {#if line.unit === "kg"}
+              <button class="btn weigh" aria-label="Cambiar el peso de {line.name}" onclick={() => (clearInput(), (weighing = line))}>
+                <Icon name="scales" />
+                <span class="num">{formatQty(line.qtyMilli, line.unit)}</span>
+              </button>
+            {:else}
             <div class="stepper" role="group" aria-label="Cantidad de {line.name}">
               <button
                 aria-label="Uno menos"
@@ -353,6 +385,7 @@
                 <Icon name="plus" />
               </button>
             </div>
+            {/if}
             <span class="amount">{formatCents(line.lineTotalCents)}</span>
             <button class="btn btn-danger remove" onclick={() => remove(line.lineId, line.name)}>
               <Icon name="trash" />
@@ -411,6 +444,10 @@
     </div>
   </aside>
 </div>
+{/if}
+
+{#if weighing}
+  <WeightDialog line={weighing} onClose={closeDialogs} onSaved={weighed} />
 {/if}
 
 {#if paying}
@@ -677,6 +714,13 @@
   }
 
   /* Stepper − cantidad + en un solo control (guía Fluent 2) */
+  .weigh {
+    justify-content: center;
+    font-variant-numeric: tabular-nums;
+  }
+  .weigh :global(.icon) {
+    color: var(--color-accent);
+  }
   .stepper {
     display: flex;
     align-items: stretch;

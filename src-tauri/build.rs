@@ -4,11 +4,13 @@ fn main() {
     // (que se agregará después) no podrá llamar a ningún comando.
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
+            "startup_problem",
             "app_status",
             "current_sale",
             "sale_add_barcode",
             "sale_add_product",
             "sale_change_qty",
+            "sale_set_qty",
             "sale_remove_line",
             "sale_undo_remove",
             "sale_cancel",
@@ -24,6 +26,7 @@ fn main() {
             "catalog_deactivate",
             "catalog_import_preview",
             "catalog_import",
+            "catalog_template",
             "quick_products",
             "stock_receive",
             "stock_correct",

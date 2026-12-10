@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import Icon, { type IconName } from "./lib/components/Icon.svelte";
-  import { backupOverview, getAppStatus, type AppStatus } from "./lib/api";
+  import { backupOverview, getAppStatus, getStartupProblem, type AppStatus, type StartupInfo } from "./lib/api";
   import SaleScreen from "./lib/screens/SaleScreen.svelte";
   import PlaceholderScreen from "./lib/screens/PlaceholderScreen.svelte";
   import SettingsScreen from "./lib/screens/SettingsScreen.svelte";
@@ -33,6 +33,8 @@
   let current = $state<ScreenId>("sale");
   let status = $state<AppStatus | null>(null);
   let loadError = $state<string | null>(null);
+  /** La base no abrió al arrancar: en lugar de las pantallas se explica qué hacer. */
+  let startup = $state<"checking" | "ok" | StartupInfo>("checking");
   /** Código no registrado que se manda de Vender a Productos para darlo de alta. */
   let registerBarcode = $state("");
 
@@ -83,7 +85,14 @@
     }
   }
 
-  onMount(() => {
+  onMount(async () => {
+    try {
+      const problem = await getStartupProblem();
+      startup = problem ?? "ok";
+    } catch {
+      startup = "ok";
+    }
+    if (startup !== "ok") return;
     refreshStatus();
     // Actualizaciones (D32): al abrir se instalan solas si no hay venta en
     // curso; con el programa abierto solo se avisa en Configuración.
@@ -91,6 +100,28 @@
   });
 </script>
 
+{#if typeof startup === "object"}
+  <main class="problem" role="alert">
+    <div class="card problem-card">
+      <h1><Icon name="warning-octagon" size={40} />El programa no pudo abrir sus datos</h1>
+      <p class="problem-detail">{startup.detail}</p>
+      <p>
+        Las ventas y los productos guardados <strong>no se borraron</strong>. Mientras se arregla, anota las ventas en
+        papel.
+      </p>
+      <ol>
+        <li>Cierra el programa y vuelve a abrirlo.</li>
+        <li>Si sigue igual, llama a quien te da soporte y léele este mensaje.</li>
+      </ol>
+      <dl class="paths">
+        <dt>Datos</dt>
+        <dd>{startup.dataDir}</dd>
+        <dt>Registro de errores</dt>
+        <dd>{startup.logDir}</dd>
+      </dl>
+    </div>
+  </main>
+{:else if startup === "ok"}
 <div class="shell">
   <nav class="tabs" aria-label="Pantallas">
     {#each tabs as tab (tab.id)}
@@ -149,8 +180,48 @@
 </div>
 
 <UpdateOverlay />
+{/if}
 
 <style>
+  .problem {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    padding: var(--space-6);
+  }
+  .problem-card {
+    max-width: 760px;
+    padding: var(--space-6);
+  }
+  .problem h1 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin: 0 0 var(--space-4);
+    font-size: var(--text-title);
+  }
+  .problem h1 :global(.icon) {
+    color: var(--color-destructive);
+  }
+  .problem-detail {
+    font-weight: var(--weight-semibold);
+  }
+  .problem ol {
+    padding-left: var(--space-5);
+  }
+  .paths {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: var(--space-1) var(--space-3);
+    margin: var(--space-4) 0 0;
+    color: var(--color-muted-foreground);
+    font-size: var(--text-label);
+  }
+  .paths dd {
+    margin: 0;
+    word-break: break-all;
+  }
   .shell {
     display: flex;
     flex-direction: column;

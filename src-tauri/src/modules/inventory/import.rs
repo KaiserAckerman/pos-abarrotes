@@ -197,6 +197,28 @@ fn find_header(grid: &[Vec<String>]) -> Result<(usize, HashMap<Col, usize>), Str
     Err(msg.to_string())
 }
 
+/// Plantilla para llenar el catálogo (1.9): un CSV con los encabezados en el
+/// orden de `Col::ALL` y ningún producto (los datos los pone el dueño).
+/// Lleva BOM para que Excel lea bien los acentos.
+pub fn template_csv() -> String {
+    let header: Vec<&str> = Col::ALL.iter().map(|c| c.label()).collect();
+    format!("\u{feff}{}\r\n", header.join(","))
+}
+
+/// Guarda la plantilla en `dir` (Descargas) sin pisar una que ya esté:
+/// `plantilla-productos.csv`, `plantilla-productos (2).csv`, …
+pub fn save_template(dir: &std::path::Path) -> AppResult<std::path::PathBuf> {
+    std::fs::create_dir_all(dir)?;
+    let mut path = dir.join("plantilla-productos.csv");
+    let mut n = 2;
+    while path.exists() {
+        path = dir.join(format!("plantilla-productos ({n}).csv"));
+        n += 1;
+    }
+    std::fs::write(&path, template_csv())?;
+    Ok(path)
+}
+
 fn read_table(file_name: &str, bytes: &[u8]) -> AppResult<Table> {
     let ext = file_name.rsplit_once('.').map(|(_, e)| e.to_lowercase()).unwrap_or_default();
     match ext.as_str() {
@@ -603,6 +625,21 @@ mod tests {
 
     fn csv(text: &str) -> Vec<u8> {
         text.as_bytes().to_vec()
+    }
+
+    #[test]
+    fn template_has_every_column_and_reads_back() {
+        let text = template_csv();
+        let table = read_csv(text.as_bytes()).unwrap();
+        assert_eq!(table.columns.len(), Col::ALL.len());
+        assert!(table.rows.is_empty());
+
+        let dir = std::env::temp_dir().join(format!("pos-plantilla-{}", std::process::id()));
+        let first = save_template(&dir).unwrap();
+        let second = save_template(&dir).unwrap();
+        assert_ne!(first, second);
+        assert!(second.file_name().unwrap().to_string_lossy().contains("(2)"));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

@@ -58,6 +58,9 @@ En la computadora del desarrollador, en PowerShell, dentro de la carpeta del pro
 - El instalador corre en modo pasivo (solo una barra de avance), cierra el programa y lo vuelve a abrir actualizado.
 - Al abrir la versión nueva se aplican las migraciones pendientes, con respaldo `antes-de-migrar` primero. Todas van en una sola transacción: si una falla, la base queda como estaba. **Pendiente:** hoy, si eso pasa, el programa no abre y no avisa; la salida es reinstalar la versión anterior desde Releases (por RustDesk) mientras se corrige.
 
+### Si el programa no abre sus datos
+Si la base no se puede abrir al arrancar (por ejemplo, una migración que falla en una versión nueva, o una base de una versión más nueva que el programa), el programa muestra "El programa no pudo abrir sus datos" con las rutas de los datos y del registro de errores, en lugar de cerrarse (D34). Las migraciones van en una sola transacción, así que la base queda como estaba: la salida es publicar una versión corregida (o reinstalar la anterior, si la base no se migró).
+
 ## Soporte remoto
 
 **Herramienta:** RustDesk (open source y gratuito).
@@ -86,4 +89,6 @@ Configuración en la PC de la tienda:
 ## Carga inicial de datos
 
 - **Productos → Cargar desde Excel** (etapa 1.6, D29): lee un archivo de Excel (.xlsx) o CSV con las columnas Nombre y Precio (obligatorias) y Código, Categoría, Costo, Existencia, Unidad y Mínimo (opcionales). Primero muestra qué productos son nuevos, cuáles ya estaban y qué renglones tienen problemas; solo guarda al confirmar, con respaldo antes. Así el catálogo se prepara desde casa. Archivos de ejemplo en `docs/ejemplos/`.
+- **Descargar plantilla** (D34), en la misma pantalla, guarda en Descargas `plantilla-productos.csv` con los encabezados y ningún producto, para llenarla en Excel.
+- La lista completa para instalar en la tienda (catálogo, quitar productos de prueba, respaldos, prueba con los usuarios y versión 1.0.0) está en `docs/puesta-en-marcha.md`.
 - Alternativa: el modo **"Alta rápida"** con el lector, producto por producto, en la tienda.
