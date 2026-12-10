@@ -1,21 +1,27 @@
 <script lang="ts">
-  // "Acomodar e imprimir" (fase 2.3, D38). Recibe los archivos elegidos en
-  // Impresiones, los convierte en imágenes (una por foto o página de PDF) y
-  // deja escoger cuántas van por hoja (1, 2, 4, 6 o 9), si se ven completas
-  // o llenan su espacio, y el orden, giro y cuáles se quitan. Las hojas se
-  // ven antes de imprimir. Al final abre el diálogo de impresión (impresora,
-  // copias, color), con todas las hojas de una vez.
+  // "Acomodar e imprimir" (fase 2.3, D38; ajustes D39). Recibe los archivos
+  // elegidos en Impresiones, los convierte en imágenes (una por foto o página
+  // de PDF) y deja escoger cuántas van por hoja (1, 2, 4, 6 o 9), si se ven
+  // completas o llenan su espacio, si van a color o en blanco y negro, y el
+  // orden, giro y cuáles se quitan. "Cómo se ven" y "Impresión" cambian todas
+  // las fotos, o solo la elegida si hay una. Cada hoja se puede ver en grande
+  // para acercar y recorrer la foto. Al final abre el diálogo de impresión
+  // con todas las hojas de una vez.
   import { onMount, tick } from "svelte";
   import Icon from "./Icon.svelte";
   import type { PrintFile } from "../api";
   import {
+    MAX_SIZE,
     PER_SHEET,
     gridOf,
     imagesReady,
+    placeStyle,
     prepareItems,
     releaseItems,
     turnedUrl,
     turnsFor,
+    type Fit,
+    type Ink,
     type PerSheet,
     type PrintItem,
     type PrintProgress,
@@ -23,7 +29,15 @@
 
   let { files, onClose }: { files: PrintFile[]; onClose: () => void } = $props();
 
-  type Fit = "contain" | "cover";
+  /** Lo que se cambió solo en una foto. Lo que falta sale de lo de todas. */
+  interface Adjust {
+    fit?: Fit;
+    ink?: Ink;
+    /** 0 = completa, 1 = llena el espacio, más = más cerca. */
+    size?: number;
+    panX?: number;
+    panY?: number;
+  }
 
   let progress = $state<PrintProgress | null>({ done: 0, total: 0 });
   let error = $state<string | null>(null);
@@ -37,7 +51,11 @@
   let shownUrl = $state<Record<string, string>>({});
   let perSheet = $state<PerSheet>(1);
   let fit = $state<Fit>("contain");
+  let ink = $state<Ink>("color");
+  let adjust = $state<Record<string, Adjust>>({});
   let picked = $state<string | null>(null);
+  /** Hoja que se ve en grande, o null. */
+  let big = $state<number | null>(null);
   let printArea = $state<HTMLDivElement | null>(null);
   let sending = $state(false);
 
@@ -49,6 +67,7 @@
   });
   let pickedIndex = $derived(picked ? items.findIndex((it) => it.key === picked) : -1);
   let pickedItem = $derived(pickedIndex >= 0 ? items[pickedIndex] : null);
+  let colorSheets = $derived(sheets.filter((sh) => sh.some((it) => inkOf(it) === "color")).length);
 
   onMount(() => {
     (async () => {
@@ -78,6 +97,61 @@
     }
   });
 
+  // Si la hoja en grande deja de existir (se quitaron fotos o cambió
+  // "Por hoja"), se queda en la última.
+  $effect(() => {
+    if (big !== null && big >= sheets.length) big = sheets.length > 0 ? sheets.length - 1 : null;
+  });
+
+  function fitOf(it: PrintItem): Fit {
+    return adjust[it.key]?.fit ?? fit;
+  }
+  function inkOf(it: PrintItem): Ink {
+    return adjust[it.key]?.ink ?? ink;
+  }
+  function sizeOf(it: PrintItem): number {
+    return adjust[it.key]?.size ?? (fitOf(it) === "cover" ? 1 : 0);
+  }
+  function styleOf(it: PrintItem): string {
+    const a = adjust[it.key] ?? {};
+    return placeStyle(it, turnsFor(it, perSheet, manual[it.key] ?? 0), sizeOf(it), a.panX ?? 0, a.panY ?? 0, inkOf(it));
+  }
+  function setAdjust(key: string, change: Adjust) {
+    adjust = { ...adjust, [key]: { ...adjust[key], ...change } };
+  }
+
+  /** Completas / Llenar: la foto elegida, o todas (y se olvida lo de cada una). */
+  function chooseFit(f: Fit) {
+    if (pickedItem) {
+      setAdjust(pickedItem.key, { fit: f, size: undefined, panX: undefined, panY: undefined });
+      return;
+    }
+    fit = f;
+    const next: Record<string, Adjust> = {};
+    for (const [k, a] of Object.entries(adjust)) next[k] = { ink: a.ink };
+    adjust = next;
+  }
+
+  /** Color / blanco y negro: la foto elegida, o todas. */
+  function chooseInk(i: Ink) {
+    if (pickedItem) {
+      setAdjust(pickedItem.key, { ink: i });
+      return;
+    }
+    ink = i;
+    const next: Record<string, Adjust> = {};
+    for (const [k, a] of Object.entries(adjust)) next[k] = { ...a, ink: undefined };
+    adjust = next;
+  }
+
+  function setSize(it: PrintItem, value: number) {
+    setAdjust(it.key, { size: Math.round(Math.min(Math.max(value, 0), MAX_SIZE) * 100) / 100 });
+  }
+
+  function center(it: PrintItem) {
+    setAdjust(it.key, { panX: 0, panY: 0 });
+  }
+
   function move(delta: number) {
     if (pickedIndex < 0) return;
     const to = pickedIndex + delta;
@@ -90,6 +164,7 @@
   function rotate() {
     if (!picked) return;
     manual = { ...manual, [picked]: ((manual[picked] ?? 0) + 1) % 4 };
+    setAdjust(picked, { panX: 0, panY: 0 });
   }
 
   function remove() {
@@ -97,6 +172,49 @@
     const next = items.filter((_, i) => i !== pickedIndex);
     picked = next[Math.min(pickedIndex, next.length - 1)]?.key ?? null;
     items = next;
+  }
+
+  function openBig(s: number) {
+    big = s;
+    if (!sheets[s].some((it) => it.key === picked)) picked = sheets[s][0]?.key ?? null;
+  }
+
+  // Arrastrar la foto en la hoja en grande para recorrerla.
+  let drag: { key: string; id: number; x: number; y: number; panX: number; panY: number; spareX: number; spareY: number } | null =
+    null;
+
+  function startDrag(e: PointerEvent, it: PrintItem) {
+    picked = it.key;
+    const cell = e.currentTarget as HTMLElement;
+    const img = cell.querySelector("img");
+    if (!img) return;
+    const c = cell.getBoundingClientRect();
+    const r = img.getBoundingClientRect();
+    const a = adjust[it.key] ?? {};
+    drag = {
+      key: it.key,
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      panX: a.panX ?? 0,
+      panY: a.panY ?? 0,
+      spareX: (r.width - c.width) / 2,
+      spareY: (r.height - c.height) / 2,
+    };
+    cell.setPointerCapture(e.pointerId);
+  }
+
+  function onDrag(e: PointerEvent) {
+    if (!drag || e.pointerId !== drag.id) return;
+    const clamp = (v: number) => Math.min(Math.max(v, -1), 1);
+    const change: Adjust = {};
+    if (drag.spareX > 1) change.panX = clamp(drag.panX + (e.clientX - drag.x) / drag.spareX);
+    if (drag.spareY > 1) change.panY = clamp(drag.panY + (e.clientY - drag.y) / drag.spareY);
+    if (change.panX !== undefined || change.panY !== undefined) setAdjust(drag.key, change);
+  }
+
+  function endDrag(e: PointerEvent) {
+    if (drag && e.pointerId === drag.id) drag = null;
   }
 
   async function print() {
@@ -122,11 +240,72 @@
     return n === 1 ? "1 hoja" : `${n} hojas`;
   }
 
+  /** "3 hojas a color", "2 hojas en blanco y negro" o "1 a color y 2 en blanco y negro". */
+  function inkSummary(total: number, color: number): string {
+    if (color === total) return `${sheetsText(total)} a color`;
+    if (color === 0) return `${sheetsText(total)} en blanco y negro`;
+    return `${color} a color y ${total - color} en blanco y negro`;
+  }
+
   const fits: { id: Fit; label: string }[] = [
     { id: "contain", label: "Completas" },
     { id: "cover", label: "Llenar el espacio" },
   ];
+  const inks: { id: Ink; label: string }[] = [
+    { id: "color", label: "A color" },
+    { id: "gray", label: "Blanco y negro" },
+  ];
 </script>
+
+{#snippet sheetGrid(sheet: PrintItem[], s: number, large: boolean)}
+  <div
+    class="sheet print-grid"
+    class:large
+    style:grid-template-columns="repeat({grid.cols}, minmax(0, 1fr))"
+    style:grid-template-rows="repeat({grid.rows}, minmax(0, 1fr))"
+  >
+    {#each sheet as it (it.key)}
+      {#if large}
+        <div
+          class="print-cell cell grab"
+          class:picked={picked === it.key}
+          role="button"
+          tabindex="0"
+          aria-pressed={picked === it.key}
+          aria-label={it.label}
+          onpointerdown={(e) => startDrag(e, it)}
+          onpointermove={onDrag}
+          onpointerup={endDrag}
+          onpointercancel={endDrag}
+          onkeydown={(e) => {
+            if (e.key === "Enter" || e.key === " ") picked = it.key;
+          }}
+        >
+          {#if shownUrl[it.key]}<img src={shownUrl[it.key]} alt="" style={styleOf(it)} draggable="false" />{/if}
+          <span class="frame"></span>
+        </div>
+      {:else}
+        <div class="print-cell cell" class:picked={picked === it.key}>
+          {#if shownUrl[it.key]}<img src={shownUrl[it.key]} alt="" style={styleOf(it)} />{/if}
+          <button
+            class="hit"
+            aria-pressed={picked === it.key}
+            aria-label={it.label}
+            onclick={() => (picked = picked === it.key ? null : it.key)}
+          ></button>
+        </div>
+      {/if}
+    {/each}
+  </div>
+{/snippet}
+
+{#snippet inkTag(sheet: PrintItem[])}
+  {@const color = sheet.some((it) => inkOf(it) === "color")}
+  <span class="ink-tag" class:gray={!color}>
+    <Icon name="palette" size={18} />
+    {color ? "A color" : "Blanco y negro"}
+  </span>
+{/snippet}
 
 <div class="overlay">
   <div class="dialog layout" role="dialog" aria-modal="true" aria-labelledby="layout-title">
@@ -148,88 +327,196 @@
         <span>{error}</span>
       </div>
     {:else}
-      <div class="options">
-        <div class="group" role="group" aria-label="Por hoja">
-          <span class="label">Por hoja</span>
-          <div class="segmented">
-            {#each PER_SHEET as n (n)}
-              <button class="seg" class:on={perSheet === n} aria-pressed={perSheet === n} onclick={() => (perSheet = n)}>
-                {n}
-              </button>
-            {/each}
-          </div>
-        </div>
-        <div class="group" role="group" aria-label="Cómo se ven">
-          <span class="label">Cómo se ven</span>
-          <div class="segmented">
-            {#each fits as f (f.id)}
-              <button class="seg" class:on={fit === f.id} aria-pressed={fit === f.id} onclick={() => (fit = f.id)}>
-                {f.label}
-              </button>
-            {/each}
-          </div>
-        </div>
-      </div>
-
-      <div class="tools" role="group" aria-label="Foto elegida">
-        <span class="picked-name">
-          {#if pickedItem}
-            {pickedItem.label}
-          {:else}
-            <span class="label">Toca una foto de las hojas para moverla, girarla o quitarla.</span>
-          {/if}
-        </span>
-        <button class="btn" disabled={pickedIndex <= 0} onclick={() => move(-1)}>
-          <Icon name="arrow-left" />
-          Antes
-        </button>
-        <button class="btn" disabled={pickedIndex < 0 || pickedIndex >= items.length - 1} onclick={() => move(1)}>
-          <Icon name="arrow-right" />
-          Después
-        </button>
-        <button class="btn" disabled={!pickedItem} onclick={rotate}>
-          <Icon name="arrow-clockwise" />
-          Girar
-        </button>
-        <button class="btn btn-danger" disabled={!pickedItem} onclick={remove}>
-          <Icon name="trash" />
-          Quitar
-        </button>
-      </div>
-
-      <div class="preview">
-        {#if items.length === 0}
-          <p class="label">Quitaste todas. Regresa para elegir otros archivos.</p>
-        {/if}
-        {#each sheets as sheet, s (s)}
-          <div class="sheet-box">
-            <div
-              class="sheet print-grid"
-              style:grid-template-columns="repeat({grid.cols}, minmax(0, 1fr))"
-              style:grid-template-rows="repeat({grid.rows}, minmax(0, 1fr))"
-            >
-              {#each sheet as it (it.key)}
-                <div class="print-cell cell" class:picked={picked === it.key}>
-                  {#if shownUrl[it.key]}
-                    <img src={shownUrl[it.key]} alt="" style:object-fit={fit} />
-                  {/if}
-                  <button
-                    class="hit"
-                    aria-pressed={picked === it.key}
-                    aria-label={it.label}
-                    onclick={() => (picked = picked === it.key ? null : it.key)}
-                  ></button>
-                </div>
+      {#if big === null}
+        <div class="options">
+          <div class="group" role="group" aria-label="Por hoja">
+            <span class="label">Por hoja</span>
+            <div class="segmented">
+              {#each PER_SHEET as n (n)}
+                <button class="seg" class:on={perSheet === n} aria-pressed={perSheet === n} onclick={() => (perSheet = n)}>
+                  {n}
+                </button>
               {/each}
             </div>
-            <span class="label">Hoja {s + 1}</span>
           </div>
-        {/each}
-      </div>
+          <div class="group" role="group" aria-label="Cómo se ven">
+            <span class="label">{pickedItem ? "Cómo se ve la foto elegida" : "Cómo se ven todas"}</span>
+            <div class="segmented">
+              {#each fits as f (f.id)}
+                {@const on = pickedItem ? fitOf(pickedItem) === f.id : fit === f.id}
+                <button class="seg" class:on aria-pressed={on} onclick={() => chooseFit(f.id)}>
+                  {f.label}
+                </button>
+              {/each}
+            </div>
+          </div>
+          <div class="group" role="group" aria-label="Impresión">
+            <span class="label">{pickedItem ? "Impresión de la foto elegida" : "Impresión de todas"}</span>
+            <div class="segmented">
+              {#each inks as i (i.id)}
+                {@const on = pickedItem ? inkOf(pickedItem) === i.id : ink === i.id}
+                <button class="seg" class:on aria-pressed={on} onclick={() => chooseInk(i.id)}>
+                  {i.label}
+                </button>
+              {/each}
+            </div>
+          </div>
+        </div>
+
+        <div class="tools" role="group" aria-label="Foto elegida">
+          <span class="picked-name">
+            {#if pickedItem}
+              {pickedItem.label}
+            {:else}
+              <span class="label">Toca una foto de las hojas para cambiar solo esa.</span>
+            {/if}
+          </span>
+          {#if pickedItem}
+            <button class="btn" onclick={() => (picked = null)}>
+              <Icon name="x" />
+              Volver a cambiar todas
+            </button>
+          {/if}
+          <button class="btn" disabled={pickedIndex <= 0} onclick={() => move(-1)}>
+            <Icon name="arrow-left" />
+            Antes
+          </button>
+          <button class="btn" disabled={pickedIndex < 0 || pickedIndex >= items.length - 1} onclick={() => move(1)}>
+            <Icon name="arrow-right" />
+            Después
+          </button>
+          <button class="btn" disabled={!pickedItem} onclick={rotate}>
+            <Icon name="arrow-clockwise" />
+            Girar
+          </button>
+          <button class="btn btn-danger" disabled={!pickedItem} onclick={remove}>
+            <Icon name="trash" />
+            Quitar
+          </button>
+        </div>
+      {/if}
+
+      {#if big !== null && sheets[big]}
+        <div class="bigview">
+          <div class="bigsheet">
+            {@render sheetGrid(sheets[big], big, true)}
+          </div>
+          <div class="side">
+            <div class="side-head">
+              <strong>Hoja {big + 1} de {sheets.length}</strong>
+              {@render inkTag(sheets[big])}
+            </div>
+            <div class="nav">
+              <button class="btn" disabled={big <= 0} onclick={() => openBig(big! - 1)}>
+                <Icon name="caret-left" />
+                Anterior
+              </button>
+              <button class="btn" disabled={big >= sheets.length - 1} onclick={() => openBig(big! + 1)}>
+                Siguiente
+                <Icon name="caret-right" />
+              </button>
+            </div>
+            {#if pickedItem && sheets[big].some((it) => it.key === picked)}
+              {@const it = pickedItem}
+              {@const size = sizeOf(it)}
+              <span class="picked-name">{it.label}</span>
+              <div class="group" role="group" aria-label="Cómo se ve">
+                <span class="label">Cómo se ve</span>
+                <div class="segmented">
+                  {#each fits as f (f.id)}
+                    <button class="seg" class:on={fitOf(it) === f.id} aria-pressed={fitOf(it) === f.id} onclick={() => chooseFit(f.id)}>
+                      {f.label}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+              <div class="group" role="group" aria-label="Impresión">
+                <span class="label">Impresión</span>
+                <div class="segmented">
+                  {#each inks as i (i.id)}
+                    <button class="seg" class:on={inkOf(it) === i.id} aria-pressed={inkOf(it) === i.id} onclick={() => chooseInk(i.id)}>
+                      {i.label}
+                    </button>
+                  {/each}
+                </div>
+              </div>
+              <div class="group">
+                <span class="label">Tamaño de la foto</span>
+                <div class="size-row">
+                  <button class="btn icon-only" aria-label="Más chica" onclick={() => setSize(it, size - 0.05)}>
+                    <Icon name="magnifying-glass-minus" />
+                  </button>
+                  <input
+                    type="range"
+                    min="0"
+                    max={MAX_SIZE}
+                    step="0.01"
+                    value={size}
+                    aria-label="Tamaño de la foto"
+                    oninput={(e) => setSize(it, Number((e.currentTarget as HTMLInputElement).value))}
+                  />
+                  <button class="btn icon-only" aria-label="Más grande" onclick={() => setSize(it, size + 0.05)}>
+                    <Icon name="magnifying-glass-plus" />
+                  </button>
+                </div>
+                <div class="size-marks">
+                  <button class="btn" onclick={() => setSize(it, 0)}>Completa</button>
+                  <button class="btn" onclick={() => setSize(it, 1)}>Llena el espacio</button>
+                </div>
+              </div>
+              <p class="hint">
+                <Icon name="info" size={20} />
+                <span>Arrastra la foto con el mouse para recorrerla y escoger qué parte se corta.</span>
+              </p>
+              <div class="nav">
+                <button class="btn" onclick={() => center(it)}>
+                  <Icon name="crosshair-simple" />
+                  Centrar
+                </button>
+                <button class="btn" onclick={rotate}>
+                  <Icon name="arrow-clockwise" />
+                  Girar
+                </button>
+              </div>
+            {:else}
+              <p class="label">Toca una foto de esta hoja para acomodarla.</p>
+            {/if}
+            <button class="btn btn-primary done" onclick={() => (big = null)}>
+              <Icon name="check" />
+              Listo, ver todas las hojas
+            </button>
+          </div>
+        </div>
+      {:else}
+        <div class="preview">
+          {#if items.length === 0}
+            <p class="label">Quitaste todas. Regresa para elegir otros archivos.</p>
+          {/if}
+          {#each sheets as sheet, s (s)}
+            <div class="sheet-box">
+              <div class="sheet-wrap">
+                {@render sheetGrid(sheet, s, false)}
+                <button class="expand" title="Ver en grande" aria-label="Ver la hoja {s + 1} en grande" onclick={() => openBig(s)}>
+                  <Icon name="arrows-out" size={22} />
+                </button>
+              </div>
+              <span class="sheet-label">
+                <span class="label">Hoja {s + 1}</span>
+                {@render inkTag(sheet)}
+              </span>
+            </div>
+          {/each}
+        </div>
+      {/if}
     {/if}
 
     <div class="foot">
-      <span class="count">{sheetsText(sheets.length)}</span>
+      <div class="summary">
+        <span class="count">{inkSummary(sheets.length, colorSheets)}</span>
+        {#if sheets.length > 0 && colorSheets === 0}
+          <span class="label">En el cuadro de impresión elige también "Blanco y negro" para no gastar tinta de color.</span>
+        {/if}
+      </div>
       <button class="btn btn-primary" disabled={progress !== null || items.length === 0 || sending} onclick={print}>
         <Icon name="printer" />
         {sending ? "Abriendo…" : `Imprimir ${sheetsText(sheets.length)}`}
@@ -249,7 +536,7 @@
       >
         {#each sheet as it (it.key)}
           <div class="print-cell">
-            {#if shownUrl[it.key]}<img src={shownUrl[it.key]} alt="" style:object-fit={fit} />{/if}
+            {#if shownUrl[it.key]}<img src={shownUrl[it.key]} alt="" style={styleOf(it)} />{/if}
           </div>
         {/each}
       </div>
@@ -385,5 +672,155 @@
   .count {
     font-size: var(--text-item);
     font-weight: var(--weight-semibold);
+  }
+  .sheet-wrap {
+    position: relative;
+  }
+  .expand {
+    position: absolute;
+    top: -12px;
+    right: -12px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--color-border);
+    border-radius: 50%;
+    background: var(--color-card);
+    color: var(--color-accent);
+    box-shadow: var(--shadow-card);
+  }
+  .expand:hover {
+    border-color: var(--color-accent);
+  }
+  .sheet-label,
+  .side-head {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .ink-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: var(--radius-control);
+    background: #ebf3fc;
+    color: var(--color-accent);
+    font-size: var(--text-label);
+    font-weight: var(--weight-semibold);
+  }
+  .ink-tag.gray {
+    background: #e6e6e6;
+    color: #242424;
+  }
+  .bigview {
+    display: flex;
+    flex: 1;
+    gap: var(--space-4);
+    min-height: 0;
+    padding: var(--space-4);
+    border-radius: var(--radius-control);
+    background: var(--color-muted);
+  }
+  .bigsheet {
+    display: flex;
+    flex: 1;
+    justify-content: center;
+    min-width: 0;
+    min-height: 0;
+  }
+  .sheet.large {
+    width: auto;
+    max-width: 100%;
+    height: 100%;
+    aspect-ratio: 230 / 298;
+    padding: 3.5%;
+    gap: 6px;
+  }
+  .grab {
+    cursor: grab;
+    touch-action: none;
+  }
+  .grab:active {
+    cursor: grabbing;
+  }
+  .frame {
+    position: absolute;
+    inset: 0;
+    border: 3px solid transparent;
+    pointer-events: none;
+  }
+  .cell.picked .frame {
+    border-color: var(--color-accent);
+  }
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    width: 380px;
+    flex: none;
+    overflow-y: auto;
+  }
+  .side .btn :global(.icon),
+  .nav .btn :global(.icon) {
+    color: var(--color-accent);
+  }
+  .side .btn-primary :global(.icon) {
+    color: inherit;
+  }
+  .nav {
+    display: flex;
+    gap: var(--space-gap);
+  }
+  .nav .btn {
+    flex: 1;
+    padding: 0 var(--space-2);
+  }
+  .side .seg {
+    flex: 1;
+    padding: 0 var(--space-2);
+  }
+  .side .segmented {
+    width: 100%;
+  }
+  .size-row {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+  }
+  .size-row input {
+    flex: 1;
+    min-width: 0;
+    accent-color: var(--color-accent);
+  }
+  .icon-only {
+    padding: 0 var(--space-2);
+  }
+  .size-marks {
+    display: flex;
+    gap: var(--space-gap);
+  }
+  .size-marks .btn {
+    flex: 1;
+    padding: 0 var(--space-2);
+  }
+  .hint {
+    display: flex;
+    gap: var(--space-2);
+    margin: 0;
+  }
+  .hint :global(.icon) {
+    color: var(--color-accent);
+  }
+  .done {
+    margin-top: auto;
+  }
+  .summary {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
   }
 </style>

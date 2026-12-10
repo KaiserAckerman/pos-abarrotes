@@ -312,3 +312,50 @@ export async function imagesReady(root: HTMLElement) {
   const images = Array.from(root.querySelectorAll("img"));
   await Promise.all(images.map((img) => img.decode().catch(() => {})));
 }
+
+/** Cómo se ve una foto en su espacio (D39). */
+export type Fit = "contain" | "cover";
+/** Cómo se imprime: a color o en blanco y negro (D39). */
+export type Ink = "color" | "gray";
+
+/** Tamaño más grande que se puede pedir (2.5 = más del doble de "llenar"). */
+export const MAX_SIZE = 2.5;
+
+/**
+ * Estilo de una foto dentro de su espacio. El espacio es un contenedor
+ * (`container-type: size`), así que la cuenta sale igual en la vista previa,
+ * en la hoja en grande y en la impresión.
+ *
+ * - `size` 0 = completa (cabe toda), 1 = llena el espacio (se corta lo que
+ *   sobra); entre 0 y 1 queda en medio, y arriba de 1 se acerca más.
+ * - `panX` y `panY` van de -1 a 1: qué tanto se recorre la foto hacia un
+ *   lado de lo que sobra (0 = centrada).
+ */
+export function placeStyle(
+  item: PrintItem,
+  turns: number,
+  size: number,
+  panX: number,
+  panY: number,
+  ink: Ink,
+): string {
+  const quarter = turns % 2 === 1;
+  const ratio = quarter ? item.height / item.width : item.width / item.height;
+  const r = ratio.toFixed(5);
+  const s = Math.min(Math.max(size, 0), MAX_SIZE);
+  const mix = (inside: string, outside: string) =>
+    s <= 1 ? `(${(1 - s).toFixed(4)} * ${inside} + ${s.toFixed(4)} * ${outside})` : `(${s.toFixed(4)} * ${outside})`;
+  const w = mix(`min(100cqw, 100cqh * ${r})`, `max(100cqw, 100cqh * ${r})`);
+  const h = mix(`min(100cqh, 100cqw / ${r})`, `max(100cqh, 100cqw / ${r})`);
+  const px = Math.min(Math.max(panX, -1), 1).toFixed(4);
+  const py = Math.min(Math.max(panY, -1), 1).toFixed(4);
+  return [
+    `width: calc(${w})`,
+    `height: calc(${h})`,
+    `left: calc((100cqw - ${w}) / 2 + ${px} * max(0px, (${w} - 100cqw) / 2))`,
+    `top: calc((100cqh - ${h}) / 2 + ${py} * max(0px, (${h} - 100cqh) / 2))`,
+    ink === "gray" ? "filter: grayscale(1)" : "",
+  ]
+    .filter(Boolean)
+    .join("; ");
+}

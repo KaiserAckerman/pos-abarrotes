@@ -12,6 +12,9 @@ Notas de cada versión en español sencillo.
 - WhatsApp: "Descargar todo" en un grupo de fotos manda un .zip; ahora el programa lo abre solo y las fotos aparecen sueltas en Impresiones.
 - Impresiones: cada archivo que llega de WhatsApp dice de qué chat vino (el nombre del contacto o grupo, y el número cuando WhatsApp lo deja ver).
 - Impresiones: "Imprimir" abre **Acomodar e imprimir**: cuántas fotos van por hoja (1, 2, 4, 6 o 9), si se ven completas o llenan su espacio, y tocando una foto se puede mover antes o después, girar o quitar. Se ven las hojas antes de imprimir y todo sale de una vez, aunque sean varios documentos.
+- Acomodar e imprimir: "Completas" o "Llenar el espacio" cambia todas las fotos, o solo la que tocaste si hay una elegida.
+- Acomodar e imprimir: nuevo "Impresión: A color o Blanco y negro", también para todas o para una sola foto. En blanco y negro la vista previa se ve en gris, cada hoja dice si va a color o en blanco y negro, y abajo se cuentan las hojas de cada una.
+- Acomodar e imprimir: cada hoja tiene un botón para verla en grande. Ahí se puede hacer la foto más grande o más chica, arrastrarla con el mouse para escoger qué parte se corta, centrarla y girarla.
 - Los enlaces que mandan por WhatsApp se abren en el navegador, no dentro del programa.
 
 ## 0.2.0 (2026-12-10)
