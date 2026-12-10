@@ -115,6 +115,26 @@ fn ui_error(what: &str, e: impl std::fmt::Display) -> AppError {
     AppError::User(format!("{what}. Cierra el programa y vuelve a abrirlo."))
 }
 
+/// En Mac el navegador interno (WKWebView) no dice qué versión de Safari es,
+/// y WhatsApp Web lo toma por un Safari viejo ("WhatsApp funciona con Safari
+/// 15 o versiones posteriores"). Se presenta como el Safari que en realidad
+/// es (mismo motor WebKit). En Windows (WebView2) WhatsApp ya lo reconoce
+/// como Microsoft Edge, que es lo que es, y no se cambia nada.
+#[cfg(target_os = "macos")]
+const DEFAULT_USER_AGENT: Option<&str> = Some(
+    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15",
+);
+#[cfg(not(target_os = "macos"))]
+const DEFAULT_USER_AGENT: Option<&str> = None;
+
+/// El que se usa: el de `settings` si se puso uno, si no el de este sistema.
+fn user_agent_for(configured: Option<String>) -> Option<String> {
+    configured
+        .map(|ua| ua.trim().to_string())
+        .filter(|ua| !ua.is_empty())
+        .or_else(|| DEFAULT_USER_AGENT.map(str::to_string))
+}
+
 /// El navegador de WhatsApp; lo crea (escondido) si todavía no existe.
 /// `user_agent`: si no está vacío, reemplaza el del navegador interno (por si
 /// algún día WhatsApp Web no lo acepta; se pone en `settings`).
@@ -144,8 +164,8 @@ pub fn ensure(app: &AppHandle, print_dir: PathBuf, user_agent: Option<String>) -
             NewWindowResponse::Deny
         })
         .on_download(move |webview, event| on_download(&download_app, &webview, &print_dir, event));
-    if let Some(ua) = user_agent.filter(|ua| !ua.trim().is_empty()) {
-        builder = builder.user_agent(ua.trim());
+    if let Some(ua) = user_agent_for(user_agent) {
+        builder = builder.user_agent(&ua);
     }
     tracing::info!("se crea la pestaña de WhatsApp");
     let webview = window
@@ -299,6 +319,18 @@ fn on_download(app: &AppHandle, webview: &Webview, print_dir: &std::path::Path, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn el_agente_de_settings_gana_y_en_mac_hay_uno_de_safari() {
+        assert_eq!(user_agent_for(Some("  Prueba/1.0 ".into())).as_deref(), Some("Prueba/1.0"));
+        let default = user_agent_for(Some("   ".into()));
+        assert_eq!(default, user_agent_for(None));
+        if cfg!(target_os = "macos") {
+            assert!(default.unwrap().contains("Version/18"));
+        } else {
+            assert!(default.is_none());
+        }
+    }
 
     #[test]
     fn solo_whatsapp_se_abre_en_la_ventana() {

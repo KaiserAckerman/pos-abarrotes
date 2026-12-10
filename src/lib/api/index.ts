@@ -39,6 +39,8 @@ export interface Product {
 /** La base no abrió al arrancar: qué pasó y dónde están los archivos. */
 export interface StartupInfo {
   detail: string;
+  /** Los datos son de una versión más nueva del programa: se busca e instala la nueva. */
+  tooNew: boolean;
   dataDir: string;
   logDir: string;
 }
@@ -518,6 +520,16 @@ export function updateInstall(onProgress: (p: UpdateProgress) => void): Promise<
   const channel = new Channel<UpdateProgress>();
   channel.onmessage = onProgress;
   return invoke<void>("update_install", { onProgress: channel });
+}
+
+/**
+ * Instala la versión nueva cuando el programa no abrió porque sus datos son
+ * de una versión más nueva (sin respaldo: la base no se abrió ni se toca).
+ */
+export function startupUpdateInstall(onProgress: (p: UpdateProgress) => void): Promise<void> {
+  const channel = new Channel<UpdateProgress>();
+  channel.onmessage = onProgress;
+  return invoke<void>("startup_update_install", { onProgress: channel });
 }
 
 // --- Impresiones y WhatsApp Web (fase 2, D35) ---

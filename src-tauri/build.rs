@@ -45,6 +45,7 @@ fn main() {
             "backup_restore",
             "update_check",
             "update_install",
+            "startup_update_install",
             "whatsapp_show",
             "whatsapp_hide",
             "whatsapp_reload",

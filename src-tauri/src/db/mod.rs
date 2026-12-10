@@ -101,6 +101,13 @@ pub fn backup_to(conn: &Connection, dir: &Path, label: &str) -> AppResult<PathBu
     Ok(file)
 }
 
+/// Deja una base en una versión vieja del esquema (para probar respaldos de
+/// versiones anteriores del programa).
+#[cfg(test)]
+pub fn migrate_to(conn: &mut Connection, version: usize) {
+    MIGRATIONS.to_version(conn, version).unwrap();
+}
+
 #[cfg(test)]
 pub fn open_in_memory() -> Connection {
     let mut conn = Connection::open_in_memory().unwrap();

@@ -20,7 +20,9 @@
       {#if inst.automatic}
         <p>Hay una versión nueva y se está instalando sola. Tarda unos minutos.</p>
       {/if}
-      {#if !inst.progress || inst.progress.stage === "backup"}
+      {#if !inst.progress}
+        <p>Preparando…</p>
+      {:else if inst.progress.stage === "backup"}
         <p>Guardando un respaldo…</p>
       {:else if inst.progress.stage === "download"}
         <p>Descargando la versión nueva{pct !== null ? `: ${pct} %` : "…"}</p>

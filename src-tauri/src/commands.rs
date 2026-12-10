@@ -33,21 +33,27 @@ pub struct StartupProblem(pub Option<StartupInfo>);
 #[serde(rename_all = "camelCase")]
 pub struct StartupInfo {
     pub detail: String,
+    /// La base es de una versión más nueva del programa: la salida es
+    /// instalar la versión nueva, y la pantalla la busca e instala sola.
+    pub too_new: bool,
     pub data_dir: String,
     pub log_dir: String,
+}
+
+/// ¿La base no abrió porque es de una versión más nueva del programa?
+pub fn is_too_new(e: &AppError) -> bool {
+    use rusqlite_migration::{Error, MigrationDefinitionError};
+    matches!(e, AppError::Migration(Error::MigrationDefinition(MigrationDefinitionError::DatabaseTooFarAhead)))
 }
 
 /// Mensaje para la pantalla de "no se pudo abrir": si la base es de una
 /// versión más nueva del programa lo dice, porque la salida es otra
 /// (instalar la versión nueva, no la vieja).
 pub fn startup_detail(e: &AppError) -> String {
-    use rusqlite_migration::{Error, MigrationDefinitionError};
-    match e {
-        AppError::Migration(Error::MigrationDefinition(MigrationDefinitionError::DatabaseTooFarAhead)) => {
-            "La base de datos es de una versión más nueva del programa. Instala la versión más reciente.".into()
-        }
-        other => other.to_string(),
+    if is_too_new(e) {
+        return "Los datos son de una versión más nueva del programa que la que está instalada.".into();
     }
+    e.to_string()
 }
 
 /// Lo primero que pregunta la interfaz al abrir: si la base no abrió, no se
@@ -534,6 +540,33 @@ pub fn backup_restore(db: State<'_, Db>, sale: State<'_, SaleState>, name: Strin
 #[tauri::command]
 pub async fn update_check(app: tauri::AppHandle, pending: State<'_, PendingUpdate>) -> AppResult<UpdateCheck> {
     updates::check(&app, &pending).await
+}
+
+/// Instala la versión nueva cuando el programa no abrió porque sus datos son
+/// de una versión más nueva (por ejemplo, se reinstaló un instalador viejo).
+/// Solo sirve en ese caso. No hace respaldo porque la base no se abrió ni se
+/// toca: la versión nueva la abre tal como está.
+#[tauri::command]
+pub async fn startup_update_install(
+    app: tauri::AppHandle,
+    problem: State<'_, StartupProblem>,
+    pending: State<'_, PendingUpdate>,
+    on_progress: tauri::ipc::Channel<UpdateProgress>,
+) -> AppResult<()> {
+    if !problem.0.as_ref().is_some_and(|p| p.too_new) {
+        return Err(AppError::User("Esto solo se usa cuando el programa no pudo abrir sus datos.".into()));
+    }
+    let update = pending
+        .get()
+        .ok_or_else(|| AppError::User("Primero busca actualizaciones.".into()))?;
+    let bytes = updates::download(&update, |p| {
+        let _ = on_progress.send(p);
+    })
+    .await?;
+    let _ = on_progress.send(UpdateProgress::Install);
+    tracing::warn!(version = %update.version, "instalando la versión nueva porque los datos son más nuevos");
+    updates::install(&update, &bytes)?;
+    app.restart()
 }
 
 /// Error si hay una venta en curso. Suelta el candado al regresar, así que se
