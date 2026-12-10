@@ -172,13 +172,25 @@ export interface PrintProgress {
   total: number;
 }
 
+/** Una foto o una página de PDF, lista para acomodar en las hojas. */
+export interface PrintItem {
+  /** Único: nombre del archivo y número de página. */
+  key: string;
+  /** Imagen sin girar, y su dirección blob: para mostrarla. */
+  blob: Blob;
+  url: string;
+  width: number;
+  height: number;
+  /** "foto.jpg" o "tarea.pdf, hoja 2". */
+  label: string;
+}
+
 /**
- * Prepara las hojas a imprimir: una por foto y una por página de PDF, cada
- * una girada si es más ancha que alta (para que llene la hoja vertical).
- * `onProgress` dice cuántos archivos van.
+ * Convierte los archivos en imágenes para acomodar: una por foto y una por
+ * página de PDF. `onProgress` dice cuántos archivos van.
  */
-export async function preparePages(files: PrintFile[], onProgress: (p: PrintProgress) => void): Promise<string[]> {
-  const urls: string[] = [];
+export async function prepareItems(files: PrintFile[], onProgress: (p: PrintProgress) => void): Promise<PrintItem[]> {
+  const items: PrintItem[] = [];
   try {
     for (let i = 0; i < files.length; i++) {
       onProgress({ done: i, total: files.length });
@@ -186,11 +198,7 @@ export async function preparePages(files: PrintFile[], onProgress: (p: PrintProg
       const blob = await fileBlob(f);
       if (f.kind === "image") {
         const bitmap = await createImageBitmap(blob);
-        if (bitmap.width > bitmap.height) {
-          urls.push(URL.createObjectURL(await rotated(bitmap)));
-        } else {
-          urls.push(URL.createObjectURL(blob));
-        }
+        items.push({ key: `${f.name}#1`, blob, url: URL.createObjectURL(blob), width: bitmap.width, height: bitmap.height, label: f.name });
         bitmap.close();
         continue;
       }
@@ -199,8 +207,15 @@ export async function preparePages(files: PrintFile[], onProgress: (p: PrintProg
         for (let n = 1; n <= pdf.numPages; n++) {
           const page = await pdf.getPage(n);
           const canvas = await renderPage(page, PRINT_DPI / 72);
-          const out = canvas.width > canvas.height ? await rotated(canvas) : await canvasBlob(canvas);
-          urls.push(URL.createObjectURL(out));
+          const out = await canvasBlob(canvas);
+          items.push({
+            key: `${f.name}#${n}`,
+            blob: out,
+            url: URL.createObjectURL(out),
+            width: canvas.width,
+            height: canvas.height,
+            label: pdf.numPages > 1 ? `${f.name}, hoja ${n}` : f.name,
+          });
           canvas.width = canvas.height = 0;
           page.cleanup();
         }
@@ -209,23 +224,87 @@ export async function preparePages(files: PrintFile[], onProgress: (p: PrintProg
       }
     }
     onProgress({ done: files.length, total: files.length });
-    return urls;
+    return items;
   } catch (e) {
-    release(urls);
+    release(items.map((it) => it.url));
     throw e;
   }
 }
 
-/** La imagen girada un cuarto de vuelta (a la derecha). */
-async function rotated(source: ImageBitmap | HTMLCanvasElement): Promise<Blob> {
-  const canvas = new OffscreenCanvas(source.height, source.width);
-  const ctx = canvas.getContext("2d")!;
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.translate(canvas.width, 0);
-  ctx.rotate(Math.PI / 2);
-  ctx.drawImage(source, 0, 0);
-  return canvas.convertToBlob({ type: "image/png" });
+/** Fotos por hoja que se pueden elegir, y cómo se reparten (hoja vertical). */
+export const PER_SHEET = [1, 2, 4, 6, 9] as const;
+export type PerSheet = (typeof PER_SHEET)[number];
+
+export function gridOf(perSheet: PerSheet): { cols: number; rows: number } {
+  switch (perSheet) {
+    case 1:
+      return { cols: 1, rows: 1 };
+    case 2:
+      return { cols: 1, rows: 2 };
+    case 4:
+      return { cols: 2, rows: 2 };
+    case 6:
+      return { cols: 2, rows: 3 };
+    case 9:
+      return { cols: 3, rows: 3 };
+  }
+}
+
+/** Proporción de la hoja carta (ancho / alto). */
+const SHEET_RATIO = 8.5 / 11;
+
+/** ¿El espacio de cada foto es más ancho que alto? */
+export function cellIsWide(perSheet: PerSheet): boolean {
+  const { cols, rows } = gridOf(perSheet);
+  return SHEET_RATIO / cols > 1 / rows;
+}
+
+/**
+ * Cuartos de vuelta para una foto: se gira sola si no tiene la misma forma
+ * que su espacio (acostada en un espacio parado o al revés), más los que
+ * se pidieron con "Girar".
+ */
+export function turnsFor(item: PrintItem, perSheet: PerSheet, manual: number): number {
+  const auto = item.width > item.height !== cellIsWide(perSheet) && item.width !== item.height ? 1 : 0;
+  return (auto + manual) % 4;
+}
+
+const turned = new Map<string, Promise<string>>();
+
+/** La imagen girada esos cuartos de vuelta a la derecha (se guarda). */
+export function turnedUrl(item: PrintItem, turns: number): Promise<string> {
+  if (turns % 4 === 0) return Promise.resolve(item.url);
+  const key = `${item.url}|${turns % 4}`;
+  let p = turned.get(key);
+  if (!p) {
+    p = (async () => {
+      const bitmap = await createImageBitmap(item.blob);
+      const quarter = turns % 2 === 1;
+      const canvas = new OffscreenCanvas(quarter ? bitmap.height : bitmap.width, quarter ? bitmap.width : bitmap.height);
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.translate(canvas.width / 2, canvas.height / 2);
+      ctx.rotate((Math.PI / 2) * (turns % 4));
+      ctx.drawImage(bitmap, -bitmap.width / 2, -bitmap.height / 2);
+      bitmap.close();
+      return URL.createObjectURL(await canvas.convertToBlob({ type: "image/png" }));
+    })();
+    turned.set(key, p);
+  }
+  return p;
+}
+
+/** Libera las imágenes de un acomodo (las originales y las giradas). */
+export async function releaseItems(items: PrintItem[]) {
+  const urls = new Set(items.map((it) => it.url));
+  for (const [key, p] of turned) {
+    if (urls.has(key.split("|")[0])) {
+      turned.delete(key);
+      p.then((u) => URL.revokeObjectURL(u)).catch(() => {});
+    }
+  }
+  release([...urls]);
 }
 
 /** Espera a que todas las imágenes de la hoja de impresión estén listas. */

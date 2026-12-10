@@ -10,6 +10,8 @@ Notas de cada versión en español sencillo.
 - Impresiones: cada archivo muestra su miniatura (fotos y primera hoja de los PDF, con cuántas hojas tiene) y "Ver" lo abre en grande.
 - Impresiones: se pueden elegir varios archivos (o "Elegir los de hoy") e imprimirlos juntos con "Imprimir". Cada foto u hoja sale ajustada a la hoja, y las fotos acostadas se giran solas. Se abre la ventana de impresión para elegir impresora, copias y color.
 - WhatsApp: "Descargar todo" en un grupo de fotos manda un .zip; ahora el programa lo abre solo y las fotos aparecen sueltas en Impresiones.
+- Impresiones: cada archivo que llega de WhatsApp dice de qué chat vino (el nombre del contacto o grupo, y el número cuando WhatsApp lo deja ver).
+- Impresiones: "Imprimir" abre **Acomodar e imprimir**: cuántas fotos van por hoja (1, 2, 4, 6 o 9), si se ven completas o llenan su espacio, y tocando una foto se puede mover antes o después, girar o quitar. Se ven las hojas antes de imprimir y todo sale de una vez, aunque sean varios documentos.
 - Los enlaces que mandan por WhatsApp se abren en el navegador, no dentro del programa.
 
 ## 0.2.0 (2026-12-10)

@@ -638,7 +638,12 @@ pub struct PrintFolder {
 #[tauri::command]
 pub fn print_files(db: State<'_, Db>) -> AppResult<PrintFolder> {
     let dir = print_dir(&db)?;
-    Ok(PrintFolder { path: dir.display().to_string(), files: printing::list(&dir)? })
+    let mut files = printing::list(&dir)?;
+    let senders = printing::jobs::senders(&*lock(&db)?)?;
+    for f in &mut files {
+        f.sender = senders.get(&f.name).cloned();
+    }
+    Ok(PrintFolder { path: dir.display().to_string(), files })
 }
 
 /// Contenido de un archivo de la carpeta de impresiones, para la vista

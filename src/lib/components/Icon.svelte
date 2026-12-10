@@ -48,6 +48,9 @@
   import fileDoc from "@phosphor-icons/core/assets/regular/file-doc.svg?raw";
   import fileIcon from "@phosphor-icons/core/assets/regular/file.svg?raw";
   import arrowSquareOut from "@phosphor-icons/core/assets/regular/arrow-square-out.svg?raw";
+  import arrowRight from "@phosphor-icons/core/assets/regular/arrow-right.svg?raw";
+  import arrowClockwise from "@phosphor-icons/core/assets/regular/arrow-clockwise.svg?raw";
+  import user from "@phosphor-icons/core/assets/regular/user.svg?raw";
 
   const icons = {
     "shopping-cart": shoppingCart,
@@ -97,6 +100,9 @@
     "file-doc": fileDoc,
     file: fileIcon,
     "arrow-square-out": arrowSquareOut,
+    "arrow-right": arrowRight,
+    "arrow-clockwise": arrowClockwise,
+    user,
   } as const;
 
   export type IconName = keyof typeof icons;
