@@ -2,7 +2,7 @@
 
 Notas de cada versión en español sencillo.
 
-## 0.2.0 (sin publicar)
+## 0.2.0 (2026-12-10)
 
 - Productos por kilo: al agregarlos a la venta se pregunta "¿Cuánto pesó?" con teclado numérico y atajos de 1/4, 1/2, 3/4 y 1 kg. En la venta se ve el peso y se puede corregir tocándolo.
 - Productos → Cargar desde Excel: botón "Descargar plantilla", que guarda en Descargas un archivo con las columnas listas para llenar.
