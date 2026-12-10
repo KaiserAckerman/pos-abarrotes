@@ -30,6 +30,8 @@
 
 ## WhatsApp (opción A: WhatsApp Web embebido)
 
+> **Primera parte hecha (D35):** ventana propia `whatsapp` sin permisos, solo dominios de WhatsApp (los demás enlaces van al navegador de la PC), descargas a `impresiones/` sin reemplazar archivos y aviso `print-file-arrived` a la ventana principal, que las lista en la pestaña Impresiones. Todavía no se crea el `print_job` en la base. Falta confirmar en Windows los tres riesgos de abajo.
+
 **Objetivo:** que el dueño vea los mensajes en una pestaña del programa y que, al tocar un archivo, este aparezca listo para imprimir. El volumen es bajo, así que **no se automatiza nada**: ni bots ni respuestas automáticas.
 
 - Se abre `https://web.whatsapp.com` en un webview de Tauri (ventana o pestaña propia).

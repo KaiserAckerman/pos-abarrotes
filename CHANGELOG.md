@@ -2,6 +2,13 @@
 
 Notas de cada versión en español sencillo.
 
+## 0.3.0 (sin publicar)
+
+- Configuración → Módulos: botones para encender y apagar Impresiones y WhatsApp Web.
+- Pestaña Impresiones: botón "Abrir WhatsApp", que abre WhatsApp Web en su propia ventana. La primera vez se escanea el código con el celular y después ya no lo vuelve a pedir.
+- Lo que se descarga en WhatsApp (documentos y fotos) llega solo a la lista "Archivos que llegaron" de Impresiones, con botón "Abrir" para verlo e imprimirlo con el programa de la computadora. La pestaña avisa cuántos archivos nuevos llegaron.
+- Los enlaces que mandan por WhatsApp se abren en el navegador, no dentro del programa.
+
 ## 0.2.0 (2026-12-10)
 
 - Productos por kilo: al agregarlos a la venta se pregunta "¿Cuánto pesó?" con teclado numérico y atajos de 1/4, 1/2, 3/4 y 1 kg. En la venta se ve el peso y se puede corregir tocándolo.

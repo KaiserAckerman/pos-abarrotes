@@ -519,3 +519,50 @@ export function updateInstall(onProgress: (p: UpdateProgress) => void): Promise<
   channel.onmessage = onProgress;
   return invoke<void>("update_install", { onProgress: channel });
 }
+
+// --- Módulos (Configuración) ---
+
+/** Enciende o apaga un módulo opcional. Devuelve cómo quedaron todos. */
+export function featureSet(key: string, on: boolean): Promise<Record<string, boolean>> {
+  return invoke<Record<string, boolean>>("feature_set", { key, on });
+}
+
+// --- Impresiones y WhatsApp Web (fase 2, D35) ---
+
+/** Evento que manda Rust cuando llega un archivo desde WhatsApp (trae su nombre). */
+export const PRINT_FILE_ARRIVED = "print-file-arrived";
+
+export type PrintFileKind = "pdf" | "image" | "word" | "excel" | "other";
+
+export interface PrintFile {
+  name: string;
+  kind: PrintFileKind;
+  bytes: number;
+  /** Cuándo llegó (ISO 8601 UTC). */
+  receivedAt: string;
+}
+
+export interface PrintFolder {
+  path: string;
+  files: PrintFile[];
+}
+
+/** Muestra la ventana de WhatsApp Web (la crea la primera vez). */
+export function whatsappOpen(): Promise<void> {
+  return invoke<void>("whatsapp_open");
+}
+
+/** Archivos de la carpeta de impresiones, los más nuevos primero. */
+export function printFiles(): Promise<PrintFolder> {
+  return invoke<PrintFolder>("print_files");
+}
+
+/** Abre un archivo de la carpeta de impresiones con su programa. */
+export function printFileOpen(name: string): Promise<void> {
+  return invoke<void>("print_file_open", { name });
+}
+
+/** Abre la carpeta de impresiones en el Explorador. */
+export function printFolderOpen(): Promise<void> {
+  return invoke<void>("print_folder_open");
+}

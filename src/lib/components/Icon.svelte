@@ -42,6 +42,12 @@
   import downloadSimple from "@phosphor-icons/core/assets/regular/download-simple.svg?raw";
   import scales from "@phosphor-icons/core/assets/regular/scales.svg?raw";
   import warningOctagon from "@phosphor-icons/core/assets/regular/warning-octagon.svg?raw";
+  import whatsappLogo from "@phosphor-icons/core/assets/regular/whatsapp-logo.svg?raw";
+  import filePdf from "@phosphor-icons/core/assets/regular/file-pdf.svg?raw";
+  import imageIcon from "@phosphor-icons/core/assets/regular/image.svg?raw";
+  import fileDoc from "@phosphor-icons/core/assets/regular/file-doc.svg?raw";
+  import fileIcon from "@phosphor-icons/core/assets/regular/file.svg?raw";
+  import arrowSquareOut from "@phosphor-icons/core/assets/regular/arrow-square-out.svg?raw";
 
   const icons = {
     "shopping-cart": shoppingCart,
@@ -85,6 +91,12 @@
     "download-simple": downloadSimple,
     scales,
     "warning-octagon": warningOctagon,
+    "whatsapp-logo": whatsappLogo,
+    "file-pdf": filePdf,
+    image: imageIcon,
+    "file-doc": fileDoc,
+    file: fileIcon,
+    "arrow-square-out": arrowSquareOut,
   } as const;
 
   export type IconName = keyof typeof icons;

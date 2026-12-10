@@ -94,9 +94,9 @@ pos-abarrotes/
 | `db` | Conexión SQLite (`rusqlite` con feature `bundled`), modo WAL con `synchronous = FULL` (nada se pierde en un apagón, D24), migraciones al arrancar |
 | `inventory` | Productos y búsqueda (`catalog`), productos de prueba (`demo`), movimientos de stock: entradas, correcciones con motivo e historial (`stock`, D27) |
 | `sales` | Venta en curso (copiada a la base en cada cambio, D24), cálculo de totales, cobro y cierre en una transacción, caja del día (D25), ventas del día y cancelación de ventas cobradas (`history`, D27), fondo, entradas/salidas de efectivo y corte de caja (`closing`, D28) |
-| `printing` | Listar impresoras, imprimir PDF/imágenes, contar páginas, limpieza de archivos viejos |
+| `printing` | Carpeta de impresiones y lista de sus archivos (hecho, D35). Pendiente: listar impresoras, imprimir PDF/imágenes, contar páginas, limpieza de archivos viejos |
 | `scanner` | Escanear a PDF desde la multifuncional (WIA o NAPS2) |
-| `whatsapp` | Abrir WhatsApp Web en un webview e interceptar descargas hacia la bandeja de impresión |
+| `whatsapp` | Abrir WhatsApp Web en su propia ventana sin permisos y guardar sus descargas en la carpeta de impresiones (hecho, D35) |
 | `mercadopago` | Crear órdenes en la terminal, consultar su estado, cancelar, reembolsar |
 | `backup` | Respaldo diario, al cerrar caja, antes de migrar o cargar el catálogo y a mano; copia a la carpeta de Google Drive, retención y restaurar (D30) |
 | `updates` | Buscar versión nueva en GitHub Releases, respaldo antes de actualizar, descarga con firma revisada e instalador (D31) |
