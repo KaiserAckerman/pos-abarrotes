@@ -2,7 +2,7 @@
 
 Notas de cada versión en español sencillo.
 
-## 0.1.0 (sin publicar)
+## 0.1.0 (2026-12-10)
 
 - Proyecto base: ventana del programa con pestañas Vender, Productos y Configuración.
 - Base de datos local creada automáticamente, con respaldo antes de cada actualización de su estructura.
