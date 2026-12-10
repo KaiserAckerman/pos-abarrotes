@@ -2,6 +2,10 @@
 
 Notas de cada versión en español sencillo.
 
+## 0.1.2 (2026-12-10)
+
+- Después de actualizarse, el programa avisa arriba "Se actualizó el programa a la versión…" para saber que todo salió bien.
+
 ## 0.1.1 (2026-12-10)
 
 - Instalador para Mac (`.dmg`), para probar y mostrar el programa.
