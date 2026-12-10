@@ -19,7 +19,8 @@
     diario: "Respaldo del día",
     corte: "Al hacer el corte de caja",
     manual: "Hecho desde Configuración",
-    "antes-de-migrar": "Antes de actualizar el programa",
+    "antes-de-migrar": "Al abrir una versión nueva del programa",
+    "antes-de-actualizar": "Antes de instalar una actualización",
     "antes-de-cargar-catalogo": "Antes de cargar el catálogo",
     "antes-de-restaurar": "Antes de restaurar otro respaldo",
   };

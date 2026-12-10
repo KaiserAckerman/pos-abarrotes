@@ -7,7 +7,7 @@ Aplicación de escritorio **offline-first** para Windows, hecha con **Tauri 2**:
 - **Interfaz:** Svelte 5 + TypeScript + Vite, servida dentro de WebView2.
 - **Backend:** Rust (comandos de Tauri), que maneja la base de datos, el hardware, los archivos y las APIs externas.
 - **Base de datos:** SQLite local, en un solo archivo dentro de la carpeta de datos de la app.
-- **Actualizaciones:** `tauri-plugin-updater` con instaladores publicados en GitHub Releases.
+- **Actualizaciones:** `tauri-plugin-updater` (usado solo desde Rust, módulo `updates`) con instaladores firmados publicados en GitHub Releases por `.github/workflows/release.yml` (D31).
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -76,13 +76,15 @@ pos-abarrotes/
 │  │  │  ├─ whatsapp/         # ventana WhatsApp Web + manejo de descargas
 │  │  │  ├─ mercadopago/
 │  │  │  ├─ backup/
+│  │  │  ├─ updates/          # buscar e instalar versiones nuevas (D31)
 │  │  │  └─ reports/
 │  │  ├─ commands.rs          # capa delgada: comandos de Tauri → módulos
 │  │  └─ error.rs             # tipo de error común, mensajes en español
 │  ├─ migrations/             # archivos SQL numerados
 │  ├─ capabilities/           # permisos de Tauri por ventana
 │  └─ tauri.conf.json
-└─ .github/workflows/         # build del instalador y publicación de releases
+├─ scripts/version.mjs       # cambia y revisa la versión en todos los archivos (D31)
+└─ .github/workflows/         # ci.yml (revisión de PRs) y release.yml (publica el instalador firmado con cada etiqueta vX.Y.Z)
 ```
 
 ## Componentes del backend
@@ -97,6 +99,7 @@ pos-abarrotes/
 | `whatsapp` | Abrir WhatsApp Web en un webview e interceptar descargas hacia la bandeja de impresión |
 | `mercadopago` | Crear órdenes en la terminal, consultar su estado, cancelar, reembolsar |
 | `backup` | Respaldo diario, al cerrar caja, antes de migrar o cargar el catálogo y a mano; copia a la carpeta de Google Drive, retención y restaurar (D30) |
+| `updates` | Buscar versión nueva en GitHub Releases, respaldo antes de actualizar, descarga con firma revisada e instalador (D31) |
 | `reports` | Consultas agregadas para los reportes |
 | `settings` | Configuración y feature flags |
 

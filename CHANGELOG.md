@@ -39,3 +39,6 @@ Notas de cada versión en español sencillo.
 - Respaldos automáticos: el programa guarda una copia de toda la información cada día al abrirse, además de la del corte de caja. Los respaldos viejos se borran solos: quedan los últimos 30 días y uno de cada mes.
 - Configuración → Respaldos: muestra cuándo fue el último respaldo, tiene el botón "Hacer respaldo ahora" y deja elegir la carpeta de Google Drive para que cada respaldo también se guarde en la nube. Si la carpeta no está elegida o no se encuentra, aparece un aviso.
 - "Restaurar" un respaldo desde Configuración: pide confirmar dos veces y antes guarda un respaldo de cómo está todo, por si hay que regresar.
+- Configuración → Actualizaciones: botón "Buscar actualizaciones". Si hay una versión nueva, muestra qué cambia y el botón "Instalar la versión…", que pide confirmar, guarda un respaldo, descarga la versión nueva y vuelve a abrir el programa ya actualizado. No se puede actualizar a media venta.
+- Al abrir, el programa revisa en silencio si hay versión nueva (si hay internet). Si la hay, la pestaña Configuración dice "Versión nueva". Nunca se actualiza solo.
+- Un solo instalador (`...-setup.exe`), que no pide permisos de administrador.

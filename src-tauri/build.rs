@@ -40,6 +40,8 @@ fn main() {
             "backup_now",
             "backup_set_sync_dir",
             "backup_restore",
+            "update_check",
+            "update_install",
         ]),
     ))
     .expect("no se pudo preparar la compilación de Tauri");

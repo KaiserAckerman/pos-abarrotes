@@ -19,7 +19,7 @@
 
 1. **Se desarrolla y prueba en la computadora del desarrollador**, con una base de datos de prueba. La PC de la tienda **no** tiene el código, ni Rust, ni Node.
 2. Los cambios se suben a GitHub.
-3. **GitHub Actions** compila el instalador de Windows (MSI/NSIS) al crear una etiqueta de versión (`v0.3.0`) y lo publica como Release, junto con el archivo de actualización firmado (`latest.json`).
+3. **GitHub Actions** compila el instalador de Windows (NSIS) al crear una etiqueta de versión (`v0.3.0`) y lo publica como Release, junto con el archivo de actualización firmado (`latest.json`). Pasos en "Cómo publicar una versión".
 4. La PC de la tienda detecta la versión nueva con `tauri-plugin-updater`.
 
 ### Versionado
@@ -27,17 +27,34 @@
 - Mantener un `CHANGELOG.md` en español simple. Las notas de la versión se muestran en el aviso de actualización.
 
 ### Repositorio y actualizaciones
-- El actualizador necesita descargar los instaladores desde una URL accesible. Si el repo de código es **privado**, opciones:
-  - Repo de código privado más un segundo repo **público** solo con los releases (recomendado).
-  - Hacer público el proyecto completo.
-- Las actualizaciones se firman con un par de llaves de Tauri. La llave privada vive solo en los secrets de GitHub Actions y en un respaldo seguro del desarrollador.
-- Sin certificado de firma de código de Windows, SmartScreen mostrará una advertencia en la **primera** instalación. Las actualizaciones posteriores no la muestran.
+- El repositorio es público (D19), así que el actualizador descarga directo de GitHub Releases: `https://github.com/KaiserAckerman/pos-abarrotes/releases/latest/download/latest.json`.
+- Las actualizaciones se firman con un par de llaves de Tauri (D31). La **llave pública** va en `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`) y no es secreta. La **llave privada** vive solo en los secretos de GitHub Actions y en un respaldo seguro del desarrollador (por ejemplo, un gestor de contraseñas). Si se pierde, la tienda ya no puede recibir actualizaciones y hay que reinstalar a mano con una llave nueva.
+- Un solo instalador NSIS (`...-setup.exe`), instalado para el usuario de Windows (sin pedir permisos de administrador). Sin certificado de firma de código de Windows, SmartScreen mostrará una advertencia en la **primera** instalación ("Más información" → "Ejecutar de todas formas"). Las actualizaciones posteriores no la muestran.
 
-### Comportamiento del actualizador
-- Botón **"Buscar actualizaciones"** en Configuración, más una revisión discreta al abrir el programa.
-- **Nunca** se actualiza con una venta abierta.
-- Antes de instalar: respaldo automático de la base de datos.
-- Tras reiniciar: se aplican las migraciones pendientes. Si una falla, se restaura el respaldo y se avisa.
+### Llave de firma (una sola vez)
+En la computadora del desarrollador, en PowerShell, dentro de la carpeta del proyecto:
+
+1. `npm run tauri signer generate -- -w "$HOME\.tauri\pos-abarrotes.key"` y escribir una contraseña (dos veces). Crea `pos-abarrotes.key` (privada) y `pos-abarrotes.key.pub` (pública).
+2. Guardar la llave privada y su contraseña en un lugar seguro, además de la PC.
+3. En GitHub: repositorio → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, dos veces:
+   - `TAURI_SIGNING_PRIVATE_KEY`: todo el contenido de `pos-abarrotes.key` (`Get-Content "$HOME\.tauri\pos-abarrotes.key" | Set-Clipboard` lo copia).
+   - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: la contraseña.
+4. Poner el contenido de `pos-abarrotes.key.pub` en `plugins.updater.pubkey` de `src-tauri/tauri.conf.json` (en un PR). Mientras esté vacío, "Buscar actualizaciones" dice que esta versión todavía no puede buscarlas y la publicación falla a propósito.
+
+### Cómo publicar una versión
+1. En una rama: `node scripts/version.mjs 0.2.0` (cambia la versión en `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml` y `Cargo.lock`) y en `CHANGELOG.md` poner la sección `## 0.2.0 (AAAA-MM-DD)` con lo que cambió, en español sencillo. Esas notas son las que ve el usuario en Configuración.
+2. PR y fusionar a `main`.
+3. Crear la etiqueta sobre `main`: `git checkout main; git pull; git tag v0.2.0; git push origin v0.2.0`.
+4. La Action **Publicar versión** (`.github/workflows/release.yml`) revisa que la etiqueta, la versión, la llave y el CHANGELOG coincidan (`node scripts/version.mjs --check`), corre las pruebas, compila el instalador firmado y publica el Release con `latest.json`. Tarda unos 15 a 25 minutos. Si algo no coincide, falla antes de compilar y dice qué falta.
+5. Si hay que repetir una versión que falló: borrar la etiqueta (`git push --delete origin v0.2.0; git tag -d v0.2.0`) y el Release a medias si se creó, corregir y volver a etiquetar.
+
+### Comportamiento del actualizador (D31)
+- Botón **"Buscar actualizaciones"** en Configuración, más una revisión discreta 20 segundos después de abrir el programa: si hay versión nueva, la pestaña Configuración muestra "Versión nueva". Si no hay internet, no dice nada. **Nunca se instala sola.**
+- Al tocar "Instalar la versión X" se muestra qué va a pasar y se pide confirmar. **Nunca** se actualiza con una venta abierta (se revisa antes de empezar y otra vez antes de abrir el instalador).
+- Antes de descargar: respaldo `antes-de-actualizar` (se copia a la nube como los demás, D30).
+- La descarga se revisa contra la llave pública; un instalador sin la firma correcta no se instala.
+- El instalador corre en modo pasivo (solo una barra de avance), cierra el programa y lo vuelve a abrir actualizado.
+- Al abrir la versión nueva se aplican las migraciones pendientes, con respaldo `antes-de-migrar` primero. Todas van en una sola transacción: si una falla, la base queda como estaba. **Pendiente:** hoy, si eso pasa, el programa no abre y no avisa; la salida es reinstalar la versión anterior desde Releases (por RustDesk) mientras se corrige.
 
 ## Soporte remoto
 
