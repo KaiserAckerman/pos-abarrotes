@@ -18,6 +18,29 @@ pub fn features(conn: &Connection) -> AppResult<BTreeMap<String, bool>> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
+/// Enciende o apaga un módulo opcional (Configuración → Módulos). Solo
+/// acepta módulos que ya existen en `settings` (sembrados en 0002).
+pub fn set_feature(conn: &Connection, key: &str, on: bool) -> AppResult<()> {
+    let changed = conn.execute(
+        "UPDATE settings SET value = ?2 WHERE key = 'feature.' || ?1",
+        rusqlite::params![key, if on { "true" } else { "false" }],
+    )?;
+    if changed == 0 {
+        return Err(crate::error::AppError::User("Ese módulo no existe.".into()));
+    }
+    Ok(())
+}
+
+/// Navegador que dice ser la ventana de WhatsApp (`whatsapp.user_agent`).
+/// Vacío = el del navegador interno, que WhatsApp Web acepta. Solo se toca
+/// por soporte si algún día lo rechaza.
+pub fn whatsapp_user_agent(conn: &Connection) -> AppResult<Option<String>> {
+    let value: Option<String> = conn
+        .query_row("SELECT value FROM settings WHERE key = 'whatsapp.user_agent'", [], |r| r.get(0))
+        .optional()?;
+    Ok(value.filter(|v| !v.trim().is_empty()))
+}
+
 /// Volumen de los sonidos (0 a 100). Si falta o no es número, 70.
 pub fn sound_volume(conn: &Connection) -> AppResult<i64> {
     let value: Option<String> = conn
@@ -56,6 +79,17 @@ mod tests {
         let f = features(&conn).unwrap();
         assert_eq!(f.get("printing"), Some(&false));
         assert_eq!(f.get("mercadopago"), Some(&false));
+    }
+
+    #[test]
+    fn set_feature_enciende_y_rechaza_desconocidos() {
+        let conn = open_in_memory();
+        set_feature(&conn, "printing", true).unwrap();
+        assert_eq!(features(&conn).unwrap().get("printing"), Some(&true));
+        set_feature(&conn, "printing", false).unwrap();
+        assert_eq!(features(&conn).unwrap().get("printing"), Some(&false));
+        assert!(set_feature(&conn, "inventado", true).is_err());
+        assert_eq!(whatsapp_user_agent(&conn).unwrap(), None);
     }
 
     #[test]

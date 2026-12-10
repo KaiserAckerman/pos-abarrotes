@@ -7,6 +7,9 @@
   import SettingsScreen from "./lib/screens/SettingsScreen.svelte";
   import ProductsScreen from "./lib/screens/ProductsScreen.svelte";
   import CashScreen from "./lib/screens/CashScreen.svelte";
+  import PrintingScreen from "./lib/screens/PrintingScreen.svelte";
+  import { listen } from "@tauri-apps/api/event";
+  import { PRINT_FILE_ARRIVED } from "./lib/api";
   import UpdateOverlay from "./lib/components/UpdateOverlay.svelte";
   import { startAutomaticUpdates, updates } from "./lib/updates.svelte";
 
@@ -38,9 +41,13 @@
   /** Código no registrado que se manda de Vender a Productos para darlo de alta. */
   let registerBarcode = $state("");
 
+  /** Archivos que llegaron de WhatsApp mientras se veía otra pestaña. */
+  let newPrints = $state(0);
+
   function go(screen: ScreenId) {
     registerBarcode = "";
     current = screen;
+    if (screen === "printing") newPrints = 0;
     if (screen === "settings") refreshStatus();
   }
 
@@ -94,6 +101,10 @@
     }
     if (startup !== "ok") return;
     refreshStatus();
+    // Aviso en la pestaña Impresiones cuando llega un archivo de WhatsApp.
+    listen(PRINT_FILE_ARRIVED, () => {
+      if (current !== "printing") newPrints += 1;
+    });
     // Actualizaciones (D32): al abrir se instalan solas si no hay venta en
     // curso; con el programa abierto solo se avisa en Configuración.
     startAutomaticUpdates();
@@ -136,6 +147,9 @@
         {#if tab.id === "settings" && updates.last?.available}
           <span class="badge">Versión nueva</span>
         {/if}
+        {#if tab.id === "printing" && newPrints > 0}
+          <span class="badge">{newPrints === 1 ? "1 nuevo" : `${newPrints} nuevos`}</span>
+        {/if}
       </button>
     {/each}
   </nav>
@@ -170,7 +184,7 @@
     {:else if current === "cash"}
       <CashScreen onChange={refreshStatus} />
     {:else if current === "printing"}
-      <PlaceholderScreen title="Impresiones" icon="printer" phase="la fase 2" />
+      <PrintingScreen whatsapp={status?.features.whatsapp ?? false} onSettings={() => go("settings")} />
     {:else if current === "reports"}
       <PlaceholderScreen title="Reportes" icon="chart-bar" phase="la fase 4" />
     {:else if current === "settings"}

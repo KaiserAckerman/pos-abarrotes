@@ -18,7 +18,7 @@ use crate::modules::inventory::import::{self, ImportSummary};
 use crate::modules::inventory::stock::{self, Movement};
 use crate::modules::backup::{self, BackupFile};
 use crate::modules::updates::{self, PendingUpdate, UpdateCheck, UpdateProgress};
-use crate::modules::{inventory, settings};
+use crate::modules::{inventory, printing, settings, whatsapp};
 
 /// Venta en curso compartida con los comandos (vive en memoria y se copia a
 /// la base en cada cambio, ver `sales`).
@@ -583,4 +583,70 @@ pub async fn update_install(
     // En Windows no se llega aquí: el instalador cierra el programa. En otros
     // sistemas la versión nueva ya quedó en su lugar y basta con reiniciar.
     app.restart()
+}
+
+// --- Módulos (Configuración) ---
+
+/// Enciende o apaga un módulo opcional desde Configuración → Módulos (D10).
+#[tauri::command]
+pub fn feature_set(db: State<'_, Db>, key: String, on: bool) -> AppResult<BTreeMap<String, bool>> {
+    let conn = lock(&db)?;
+    settings::set_feature(&conn, &key, on)?;
+    settings::features(&conn)
+}
+
+// --- Impresiones y WhatsApp Web (fase 2, D35) ---
+
+/// Carpeta de impresiones, junto a la base de datos.
+fn print_dir(db: &Db) -> AppResult<std::path::PathBuf> {
+    let data_dir = db
+        .path
+        .parent()
+        .ok_or_else(|| AppError::User("No se encontró la carpeta de datos del programa.".into()))?;
+    printing::folder(data_dir)
+}
+
+/// "Abrir WhatsApp": muestra la ventana de WhatsApp Web (la crea la primera
+/// vez). Esa ventana no puede llamar a ningún comando.
+#[tauri::command]
+pub fn whatsapp_open(app: tauri::AppHandle, db: State<'_, Db>) -> AppResult<()> {
+    let dir = print_dir(&db)?;
+    let user_agent = settings::whatsapp_user_agent(&*lock(&db)?)?;
+    whatsapp::open(&app, dir, user_agent)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrintFolder {
+    pub path: String,
+    pub files: Vec<printing::PrintFile>,
+}
+
+/// Archivos que llegaron a la carpeta de impresiones, los más nuevos primero.
+#[tauri::command]
+pub fn print_files(db: State<'_, Db>) -> AppResult<PrintFolder> {
+    let dir = print_dir(&db)?;
+    Ok(PrintFolder { path: dir.display().to_string(), files: printing::list(&dir)? })
+}
+
+/// Abre un archivo de la carpeta con su programa (el visor de PDF, Fotos,
+/// Word…). Mientras no exista la vista previa (siguiente etapa), así se
+/// imprime.
+#[tauri::command]
+pub fn print_file_open(db: State<'_, Db>, name: String) -> AppResult<()> {
+    let path = printing::path_of(&print_dir(&db)?, &name)?;
+    tauri_plugin_opener::open_path(&path, None::<&str>).map_err(|e| {
+        tracing::warn!(error = ?e, file = %path.display(), "no se pudo abrir el archivo");
+        AppError::User("No se pudo abrir el archivo. Puede que la PC no tenga un programa para ese tipo.".into())
+    })
+}
+
+/// Abre la carpeta de impresiones en el Explorador.
+#[tauri::command]
+pub fn print_folder_open(db: State<'_, Db>) -> AppResult<()> {
+    let dir = print_dir(&db)?;
+    tauri_plugin_opener::open_path(&dir, None::<&str>).map_err(|e| {
+        tracing::warn!(error = ?e, "no se pudo abrir la carpeta de impresiones");
+        AppError::User("No se pudo abrir la carpeta de impresiones.".into())
+    })
 }

@@ -3,8 +3,10 @@
 > Este archivo dice **en qué va el proyecto**. Se actualiza al final de cada sesión de trabajo, en el mismo PR (regla de `CLAUDE.md`). Las fases vienen de `01-vision-y-alcance.md`; la fase 1 se dividió en etapas para poder avanzar una por PR.
 
 **Última actualización:** 2026-12-10
-**Versión del código:** 0.2.0 (lista para publicar con la etiqueta `v0.2.0`). Publicada: 0.1.2 (Windows y Mac).
+**Versión del código:** 0.2.0 más lo de la fase 2 que va en `main` (en `CHANGELOG.md` como "0.3.0 (sin publicar)"). Publicada: la que diga el último Release (la 0.2.0 si ya se subió su etiqueta).
 **Etapa actual:** Fase 1, etapa **1.9 · Puesta en marcha**. La parte de código ya está (PR #18: peso de productos por kilo, plantilla de Excel, pantalla si la base no abre, guía `docs/puesta-en-marcha.md`, D34). El dueño del proyecto la probó y quedó bien; va en la versión 0.2.0 (PR #19). Falta hacerla en la tienda siguiendo esa guía y publicar la 1.0.0. La 1.8 se probó de verdad: la 0.1.1 se actualizó sola a la 0.1.2.
+
+**En paralelo: Fase 2 · Impresiones.** El dueño del proyecto decidió seguir desarrollando antes de la puesta en marcha. Primera parte hecha (PR #20, D35): WhatsApp Web en su propia ventana, descargas a la carpeta de impresiones y pestaña Impresiones con la lista de archivos. Falta probarla en Windows.
 
 ## Fases y etapas
 
@@ -20,7 +22,7 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 - [x] Elegir estilo visual con los usuarios: Fluent 2 (D14).
 - [ ] Prueba de tareas con la maqueta de la pantalla de venta frente a los usuarios reales (ver `04-guia-ui-ux.md`, "Validación con los usuarios").
 - [ ] Decidir tú o usted para los textos de la interfaz.
-- [ ] Prueba técnica: WhatsApp Web dentro de Tauri, con descargas atrapadas en la carpeta de impresiones y sesión persistente.
+- [~] Prueba técnica: WhatsApp Web dentro de Tauri, con descargas atrapadas en la carpeta de impresiones y sesión persistente. Ya está en el programa (D35); falta confirmar en Windows que WhatsApp acepta el navegador interno, que las descargas llegan y que la sesión se queda al cerrar y abrir.
 
 ### Fase 1 · POS básico
 - [x] **1.0 Proyecto base.** Ventana con pestañas, base de datos SQLite con migraciones y respaldo antes de migrar, búsqueda por código de barras, pantalla de Configuración con la ruta de la base, servicios sembrados con precio 0, CI. (PR #1)
@@ -35,8 +37,8 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 - [~] **1.9 Puesta en marcha.** Código listo (PR #18, D34): "¿Cuánto pesó?" para productos por kilo (teclado de kilos con atajos 1/4 a 1 kg, peso en el ticket que se corrige tocándolo, comando `sale_set_qty`), "Descargar plantilla" en Cargar desde Excel, pantalla "El programa no pudo abrir sus datos" si la base no abre (comando `startup_problem`) y guía `docs/puesta-en-marcha.md`. Falta, en la tienda: prueba con los usuarios, instalador en la PC, carga del catálogo real (fuera del repo), **quitar los productos de prueba**, precio de los servicios y versión 1.0.0.
 
 ### Fase 2 · Impresiones
-- [ ] Pestaña de WhatsApp Web (ventana sin acceso a comandos, D20).
-- [ ] Bandeja "Por imprimir" con vista previa.
+- [~] **2.1 WhatsApp Web y carpeta de impresiones.** Botones para encender Impresiones y WhatsApp Web en Configuración → Módulos (`feature_set`). Pestaña Impresiones con "Abrir WhatsApp" (ventana propia `whatsapp` sin permisos, solo dominios de WhatsApp, otros enlaces al navegador, cerrar la esconde), descargas guardadas en `impresiones/` sin reemplazar archivos, aviso `print-file-arrived` con contador en la pestaña, lista "Archivos que llegaron" y "Abrir" / "Abrir carpeta" con el programa de la PC (D35). (PR #20) Falta la prueba en Windows.
+- [ ] Bandeja "Por imprimir" con vista previa (tabla `print_jobs` con migración nueva, marcar como impreso o descartar, limpieza de archivos viejos).
 - [ ] Imprimir PDF e imágenes (pendiente decidir SumatraPDF o `pdfium-render`).
 - [ ] Cobro de impresiones en la venta. *Bloqueada por la pregunta de precios.*
 - [ ] Escáner a PDF (pendiente decidir WIA o NAPS2).
@@ -54,13 +56,14 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 
 ## Siguientes pasos
 
-1. **Publicar la 0.2.0:** después de fusionar el PR #19, crear la etiqueta `v0.2.0` sobre `main` (pasos en `06`, "Cómo publicar una versión") y ver que la PC con la 0.1.2 se actualiza sola al abrir.
-2. **Puesta en marcha en la tienda** con la lista de `docs/puesta-en-marcha.md`: fase 0 (ESU, RustDesk, Google Drive, lector), instalar desde el Release, quitar los productos de prueba, cargar el catálogo real (preparado fuera del repo con la plantilla), elegir la carpeta de respaldos y la prueba con los usuarios.
-3. **Versión 1.0.0** cuando la prueba en la tienda salga bien. Con eso se cierra la fase 1.
-4. **Preguntar al dueño:** precios de los servicios (Copia, Impresión, Escaneo; hoy "Sin precio" y con total $0 no se puede cobrar) y cómo hace hoy el corte (fondo, si saca dinero, qué anota; el programa ya lo permite como opcional, D28).
-5. En paralelo, fuera del código: la decisión de tú o usted (los textos están en tú).
-6. Después de la fase 1: fase 2 (Impresiones), empezando por la prueba técnica de WhatsApp Web dentro de Tauri (fase 0.5).
-7. Pendientes menores: el corte no imprime nada (D12). Ver cortes de más de 10 días atrás queda para Reportes (fase 4). La carpeta en la nube no tiene selector de carpetas. Restaurar no muestra cuántas ventas o productos trae el respaldo antes de confirmar. Cuando todas las versiones publicadas estén firmadas con la CLI actual, se puede encender `requireSignedVersion` del actualizador (protege contra regresar a una versión vieja). "Ventas de hoy" todavía suma los kilos como artículos (en la venta en curso ya cuentan como uno). Las etiquetas de báscula con código de barras (precio o peso dentro del código) no se leen.
+1. **Probar la fase 2.1 en Windows** (PR #20): Configuración → Módulos → encender Impresiones y WhatsApp Web; Impresiones → Abrir WhatsApp; escanear el QR con un celular de prueba; descargar un PDF y una foto desde un chat; ver que aparecen en la lista y que "Abrir" funciona; cerrar el programa, volver a abrirlo y ver que WhatsApp no pide otra vez el QR. Si WhatsApp no acepta el navegador, probar un `whatsapp.user_agent` de Chrome o Edge (D35) antes del plan B de `05`.
+2. **Siguiente parte de la fase 2:** bandeja "Por imprimir" con vista previa y la tabla `print_jobs` (migración 0006); luego decidir SumatraPDF o `pdfium-render` para imprimir desde el programa y contar páginas.
+3. **Publicar la 0.2.0:** después de fusionar el PR #19, crear la etiqueta `v0.2.0` sobre `main` (pasos en `06`, "Cómo publicar una versión") y ver que la PC con la 0.1.2 se actualiza sola al abrir.
+4. **Puesta en marcha en la tienda** con la lista de `docs/puesta-en-marcha.md`: fase 0 (ESU, RustDesk, Google Drive, lector), instalar desde el Release, quitar los productos de prueba, cargar el catálogo real (preparado fuera del repo con la plantilla), elegir la carpeta de respaldos y la prueba con los usuarios.
+5. **Versión 1.0.0** cuando la prueba en la tienda salga bien. Con eso se cierra la fase 1.
+6. **Preguntar al dueño:** precios de los servicios (Copia, Impresión, Escaneo; hoy "Sin precio" y con total $0 no se puede cobrar) y cómo hace hoy el corte (fondo, si saca dinero, qué anota; el programa ya lo permite como opcional, D28).
+7. En paralelo, fuera del código: la decisión de tú o usted (los textos están en tú).
+8. Pendientes menores: el corte no imprime nada (D12). Ver cortes de más de 10 días atrás queda para Reportes (fase 4). La carpeta en la nube no tiene selector de carpetas. Restaurar no muestra cuántas ventas o productos trae el respaldo antes de confirmar. Cuando todas las versiones publicadas estén firmadas con la CLI actual, se puede encender `requireSignedVersion` del actualizador (protege contra regresar a una versión vieja). "Ventas de hoy" todavía suma los kilos como artículos (en la venta en curso ya cuentan como uno). Las etiquetas de báscula con código de barras (precio o peso dentro del código) no se leen.
 
 Notas técnicas para quien siga:
 - Todo comando que cambie la venta en curso pasa por `update_sale()` en `commands.rs`: cambia una copia, la guarda en `draft_sale_lines` y solo entonces la da por hecha. Orden de candados: primero la venta, luego la base.
@@ -73,6 +76,7 @@ Notas técnicas para quien siga:
 - Actualizaciones (D31): `update_check` guarda la versión encontrada en `PendingUpdate`; `update_install` la toma, revisa la venta (`ensure_no_sale`, que suelta el candado antes de cualquier `await`), respalda con `backup::create(db, "antes-de-actualizar")`, descarga con avance por un `Channel` y revisa la venta otra vez antes de `install`. Sin `plugins.updater.pubkey` no se busca nada (`updates::is_configured`). La versión se cambia siempre con `node scripts/version.mjs X.Y.Z`; la Action de publicar falla si algo no coincide.
 - Productos por kilo (D34): `CurrentSale::set_qty` pone la cantidad exacta; `add_product` de un producto por kilo que ya está en la venta no suma, solo lo marca como `last_line_id`, y la interfaz (`askWeight` en `SaleScreen.svelte`) abre `WeightDialog` cuando el último renglón tocado es `kg`.
 - Arranque (D34): `lib.rs` siempre registra `StartupProblem`; si `db::open` falla no registra `Db` ni `SaleState`, así que la interfaz pregunta `startup_problem` antes de dibujar nada (App.svelte) y no llama a ningún otro comando.
+- WhatsApp (D35): la ventana se crea en `modules/whatsapp::open` con `on_navigation` (solo `is_whatsapp`), `on_new_window` (siempre `Deny` y abre en el navegador) y `on_download` (pone el destino con `printing::unique_path` y aparta el nombre en `Downloads` hasta que termina; en Mac `Finished` no trae la ruta, por eso se usa la apartada). Como cerrar la ventana de WhatsApp solo la esconde, `lib.rs` cierra el programa cuando se destruye la ventana `main`. La ventana `whatsapp` no debe aparecer nunca en `capabilities/`.
 - Los productos nunca se borran desde Productos: `catalog::deactivate` pone `active = 0` y `barcode = NULL` (D26). Los estilos de diálogo de confirmación (`.overlay`, `.dialog`, `.btn-danger-filled`) están en `app.css`.
 
 ## Preguntas abiertas que frenan etapas
@@ -109,3 +113,4 @@ La lista completa de preguntas está en `07-decisiones-y-pendientes.md`.
 | 2026-12-10 | #17 | Versión 0.1.2: aviso "Se actualizó el programa a la versión…" al abrir después de una actualización (para probar el actualizador). |
 | 2026-12-10 | #18 | Etapa 1.9 (parte de código): "¿Cuánto pesó?" para productos por kilo, "Descargar plantilla" en Cargar desde Excel, pantalla si la base no abre y guía `docs/puesta-en-marcha.md` (D34). La 1.8 queda probada (0.1.1 → 0.1.2 se actualizó sola). |
 | 2026-12-10 | #19 | Versión 0.2.0 (peso por kilo, plantilla de Excel y aviso si no abre), lista para la etiqueta `v0.2.0`. |
+| 2026-12-10 | #20 | Fase 2.1: WhatsApp Web en su propia ventana sin permisos, descargas a la carpeta de impresiones, pestaña Impresiones con la lista de archivos y botones para encender módulos en Configuración (D35). |
