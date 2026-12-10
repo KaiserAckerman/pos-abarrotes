@@ -6,14 +6,28 @@ Punto de venta de escritorio para una tienda pequeña de abarrotes, papelería e
 
 > **Estado:** versión 0.1.0, casi lista para la tienda. Ya se puede vender y cobrar en efectivo, dar de alta productos (también desde Excel), llevar el inventario, hacer el corte de caja, y tiene respaldos y actualizaciones automáticas. Para probar sin catálogo real hay [productos de prueba](docs/catalogo-de-prueba.md) que se cargan desde Configuración. El avance etapa por etapa está en [docs/ESTADO.md](docs/ESTADO.md).
 
-## Descargar el programa (Windows)
+## Descargar el programa
 
-**[Descargar la versión más nueva](https://github.com/KaiserAckerman/pos-abarrotes/releases/latest)**: en esa página, en "Assets", baja el archivo que termina en **`_x64-setup.exe`** y ábrelo.
+**[Descargar la versión más nueva](https://github.com/KaiserAckerman/pos-abarrotes/releases/latest)**. En esa página, en "Assets", baja el archivo de tu computadora:
 
-- No hace falta instalar nada más ni tener permisos de administrador.
+| Computadora | Archivo |
+|---|---|
+| Windows 10 u 11 | el que termina en **`_x64-setup.exe`** |
+| Mac (chip Apple o Intel, macOS 11 o más nuevo) | el que termina en **`_universal.dmg`** |
+
+### Windows
+
+- Abre el `.exe`. No hace falta instalar nada más ni tener permisos de administrador.
 - La primera vez Windows puede mostrar un aviso azul ("Windows protegió su PC") porque el programa no está firmado con un certificado de Microsoft. Toca **Más información** y luego **Ejecutar de todas formas**.
 - Después ya no hay que descargar nada: el programa se actualiza solo al abrirse cuando hay una versión nueva.
-- Todas las versiones y sus cambios están en [Releases](https://github.com/KaiserAckerman/pos-abarrotes/releases) y en [CHANGELOG.md](CHANGELOG.md).
+
+### Mac
+
+- Abre el `.dmg` y arrastra **POS Abarrotes** a la carpeta Aplicaciones.
+- La primera vez macOS no lo deja abrir porque el programa no está registrado con Apple (eso cuesta una cuenta de pago). Ábrelo una vez, cierra el aviso, ve a **Configuración del Sistema → Privacidad y seguridad**, baja hasta el aviso de "POS Abarrotes" y toca **Abrir igualmente**. Solo pasa la primera vez.
+- También se actualiza solo. El programa está pensado para la tienda con Windows; en Mac sirve para probarlo y mostrarlo (por ejemplo, no sugiere la carpeta de Google Drive para los respaldos: se escribe a mano).
+
+Todas las versiones y sus cambios están en [Releases](https://github.com/KaiserAckerman/pos-abarrotes/releases) y en [CHANGELOG.md](CHANGELOG.md).
 
 Lo de abajo es para quien quiera modificar el programa.
 

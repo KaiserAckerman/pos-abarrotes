@@ -29,6 +29,7 @@
 ### Repositorio y actualizaciones
 - El repositorio es público (D19), así que el actualizador descarga directo de GitHub Releases: `https://github.com/KaiserAckerman/pos-abarrotes/releases/latest/download/latest.json`.
 - Las actualizaciones se firman con un par de llaves de Tauri (D31). La **llave pública** va en `src-tauri/tauri.conf.json` (`plugins.updater.pubkey`) y no es secreta. La **llave privada** vive solo en los secretos de GitHub Actions y en un respaldo seguro del desarrollador (por ejemplo, un gestor de contraseñas). Si se pierde, la tienda ya no puede recibir actualizaciones y hay que reinstalar a mano con una llave nueva.
+- Para Mac también se publica un `.dmg` universal (D33), solo para probar y mostrar el programa; sin cuenta de desarrollador de Apple, la primera vez hay que abrirlo desde Configuración del Sistema → Privacidad y seguridad → "Abrir igualmente".
 - Un solo instalador NSIS (`...-setup.exe`), instalado para el usuario de Windows (sin pedir permisos de administrador). Sin certificado de firma de código de Windows, SmartScreen mostrará una advertencia en la **primera** instalación ("Más información" → "Ejecutar de todas formas"). Las actualizaciones posteriores no la muestran.
 
 ### Llave de firma (una sola vez)
@@ -45,7 +46,7 @@ En la computadora del desarrollador, en PowerShell, dentro de la carpeta del pro
 1. En una rama: `node scripts/version.mjs 0.2.0` (cambia la versión en `package.json`, `package-lock.json`, `tauri.conf.json`, `Cargo.toml` y `Cargo.lock`) y en `CHANGELOG.md` poner la sección `## 0.2.0 (AAAA-MM-DD)` con lo que cambió, en español sencillo. Esas notas son las que ve el usuario en Configuración.
 2. PR y fusionar a `main`.
 3. Crear la etiqueta sobre `main`: `git checkout main; git pull; git tag v0.2.0; git push origin v0.2.0`.
-4. La Action **Publicar versión** (`.github/workflows/release.yml`) revisa que la etiqueta, la versión, la llave y el CHANGELOG coincidan (`node scripts/version.mjs --check`), corre las pruebas, compila el instalador firmado y publica el Release con `latest.json`. Tarda unos 15 a 25 minutos. Si algo no coincide, falla antes de compilar y dice qué falta.
+4. La Action **Publicar versión** (`.github/workflows/release.yml`) revisa que la etiqueta, la versión, la llave y el CHANGELOG coincidan (`node scripts/version.mjs --check`), corre las pruebas, compila los instaladores firmados de Windows y Mac (en paralelo) y publica el Release con `latest.json`. Tarda unos 15 a 25 minutos. Si algo no coincide, falla antes de compilar y dice qué falta.
 5. Si hay que repetir una versión que falló: borrar la etiqueta (`git push --delete origin v0.2.0; git tag -d v0.2.0`) y el Release a medias si se creó, corregir y volver a etiquetar.
 
 ### Comportamiento del actualizador (D31, D32)

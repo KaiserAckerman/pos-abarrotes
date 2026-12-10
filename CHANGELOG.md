@@ -43,3 +43,4 @@ Notas de cada versión en español sencillo.
 - Al abrir, si hay internet y una versión nueva, el programa se actualiza solo: guarda un respaldo, muestra el avance y se vuelve a abrir ya actualizado. Si había una venta a medias, no se actualiza.
 - Si el programa ya estaba abierto, revisa cada 6 horas y solo avisa: la pestaña Configuración dice "Versión nueva".
 - Un solo instalador (`...-setup.exe`), que no pide permisos de administrador.
+- Instalador para Mac (`.dmg`), para probar y mostrar el programa.

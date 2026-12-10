@@ -29,7 +29,9 @@
   "bundle": {
     "active": true,
     "targets": [
-      "nsis"
+      "nsis",
+      "app",
+      "dmg"
     ],
     "icon": [
       "icons/32x32.png",
@@ -49,7 +51,11 @@
         "installMode": "currentUser"
       }
     },
-    "createUpdaterArtifacts": false
+    "createUpdaterArtifacts": false,
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "11.0"
+    }
   },
   "plugins": {
     "updater": {
