@@ -563,6 +563,11 @@ export function printFiles(): Promise<PrintFolder> {
   return invoke<PrintFolder>("print_files");
 }
 
+/** Contenido de un archivo de la carpeta de impresiones (vista previa e impresión). */
+export function printFileBytes(name: string): Promise<ArrayBuffer> {
+  return invoke<ArrayBuffer>("print_file_bytes", { name });
+}
+
 /** Abre un archivo de la carpeta de impresiones con su programa. */
 export function printFileOpen(name: string): Promise<void> {
   return invoke<void>("print_file_open", { name });

@@ -7,6 +7,7 @@
   ],
   "permissions": [
     "core:default",
+    "core:webview:allow-print",
     "allow-startup-problem",
     "allow-app-status",
     "allow-current-sale",
@@ -52,6 +53,7 @@
     "allow-whatsapp-hide",
     "allow-whatsapp-reload",
     "allow-print-files",
+    "allow-print-file-bytes",
     "allow-print-file-open",
     "allow-print-folder-open"
   ]

@@ -1,7 +1,8 @@
-//! Impresiones (fase 2). Por ahora: la carpeta de impresiones, donde caen
-//! los archivos que se descargan desde WhatsApp Web, y la lista de lo que
-//! hay en ella. La bandeja con vista previa, la impresión y el cobro vienen
-//! en las siguientes etapas (ver `docs/ESTADO.md`).
+//! Impresiones (fase 2). La carpeta de impresiones, donde caen los archivos
+//! que se descargan desde WhatsApp Web, la lista de lo que hay en ella, sus
+//! bytes para la vista previa y la impresión (que se hacen en la interfaz,
+//! D37) y los .zip de "Descargar todo", que se abren solos. El cobro viene
+//! después (ver `docs/ESTADO.md`).
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -107,6 +108,83 @@ pub fn path_of(dir: &Path, name: &str) -> AppResult<PathBuf> {
         return Err(AppError::User("Ese archivo ya no está en la carpeta de impresiones.".into()));
     }
     Ok(path)
+}
+
+/// Tope para mandar un archivo a la interfaz (vista previa e impresión).
+pub const MAX_PREVIEW_BYTES: u64 = 150 * 1024 * 1024;
+
+/// Contenido de un archivo de la carpeta, para la vista previa y para
+/// imprimir.
+pub fn read(dir: &Path, name: &str) -> AppResult<Vec<u8>> {
+    let path = path_of(dir, name)?;
+    if std::fs::metadata(&path)?.len() > MAX_PREVIEW_BYTES {
+        return Err(AppError::User("El archivo es demasiado grande para verlo aquí. Usa \"Abrir\".".into()));
+    }
+    Ok(std::fs::read(path)?)
+}
+
+/// Topes al abrir un .zip, para que un archivo raro no llene el disco.
+const ZIP_MAX_FILES: usize = 300;
+const ZIP_MAX_TOTAL_BYTES: u64 = 1024 * 1024 * 1024;
+
+/// ¿Es un .zip? (por el nombre).
+pub fn is_zip(name: &str) -> bool {
+    name.to_ascii_lowercase().ends_with(".zip")
+}
+
+/// Abre un .zip que llegó a la carpeta ("Descargar todo" de WhatsApp manda
+/// las fotos de un grupo así) y deja sus archivos sueltos en la misma
+/// carpeta, sin subcarpetas y sin reemplazar nada. Si sacó al menos uno,
+/// el .zip se quita (ya no hace falta). Devuelve los nombres que quedaron.
+pub fn extract_zip(dir: &Path, zip_path: &Path) -> AppResult<Vec<String>> {
+    let bad = |e: zip::result::ZipError| {
+        tracing::warn!(error = ?e, file = %zip_path.display(), "no se pudo abrir el .zip");
+        AppError::User("No se pudo abrir el archivo .zip.".into())
+    };
+    let file = std::fs::File::open(zip_path)?;
+    let mut archive = zip::ZipArchive::new(file).map_err(bad)?;
+    let mut names = Vec::new();
+    let mut total: u64 = 0;
+    for i in 0..archive.len() {
+        let mut entry = archive.by_index(i).map_err(bad)?;
+        if entry.is_dir() {
+            continue;
+        }
+        // Solo el nombre del archivo, sin carpetas (ni `..`).
+        let Some(inner) = entry.enclosed_name() else { continue };
+        if inner.components().any(|c| c.as_os_str() == "__MACOSX") {
+            continue;
+        }
+        let Some(base) = inner.file_name().and_then(|n| n.to_str()).map(str::to_string) else {
+            continue;
+        };
+        if base.starts_with('.') {
+            continue;
+        }
+        if names.len() >= ZIP_MAX_FILES {
+            tracing::warn!(file = %zip_path.display(), "el .zip trae demasiados archivos; se sacaron los primeros");
+            break;
+        }
+        total = total.saturating_add(entry.size());
+        if total > ZIP_MAX_TOTAL_BYTES {
+            tracing::warn!(file = %zip_path.display(), "el .zip es demasiado grande; se sacaron los primeros");
+            break;
+        }
+        let target = unique_path(dir, &base, |_| false);
+        let mut out = std::fs::File::create(&target)?;
+        if let Err(e) = std::io::copy(&mut entry, &mut out) {
+            drop(out);
+            let _ = std::fs::remove_file(&target);
+            return Err(e.into());
+        }
+        if let Some(n) = target.file_name().and_then(|n| n.to_str()) {
+            names.push(n.to_string());
+        }
+    }
+    if !names.is_empty() {
+        std::fs::remove_file(zip_path)?;
+    }
+    Ok(names)
 }
 
 /// Deja un nombre de archivo seguro para Windows: sin carpetas, sin
@@ -218,6 +296,38 @@ mod tests {
         assert!(path_of(&dir, "a.pdf").is_ok());
         assert!(path_of(&dir, "../a.pdf").is_err());
         assert!(path_of(&dir, "no-existe.pdf").is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn extract_zip_saca_los_archivos_sin_carpetas() {
+        use std::io::Write;
+        let dir = std::env::temp_dir().join(format!("pos-print-zip-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("foto1.jpg"), b"ya estaba").unwrap();
+        let zip_path = dir.join("fotos.zip");
+        {
+            let mut w = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
+            let opts = zip::write::SimpleFileOptions::default();
+            w.start_file("WhatsApp/foto1.jpg", opts).unwrap();
+            w.write_all(b"uno").unwrap();
+            w.start_file("foto2.jpg", opts).unwrap();
+            w.write_all(b"dos").unwrap();
+            w.start_file("__MACOSX/._foto2.jpg", opts).unwrap();
+            w.write_all(b"basura").unwrap();
+            w.start_file("../../salir.txt", opts).unwrap();
+            w.write_all(b"no").unwrap();
+            w.add_directory("vacia/", opts).unwrap();
+            w.finish().unwrap();
+        }
+        let mut names = extract_zip(&dir, &zip_path).unwrap();
+        names.sort();
+        assert_eq!(names, vec!["foto1 (2).jpg", "foto2.jpg"]);
+        assert!(!zip_path.exists(), "el .zip se quita al sacar los archivos");
+        assert_eq!(std::fs::read(dir.join("foto1.jpg")).unwrap(), b"ya estaba");
+        assert_eq!(read(&dir, "foto2.jpg").unwrap(), b"dos");
+        assert!(!dir.join("salir.txt").exists());
+        assert!(!dir.parent().unwrap().join("salir.txt").exists());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

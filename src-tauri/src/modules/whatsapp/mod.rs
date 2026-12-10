@@ -150,6 +150,13 @@ pub fn reload(app: &AppHandle) -> AppResult<()> {
     Ok(())
 }
 
+/// Avisa a la interfaz que llegó un archivo.
+fn notify(app: &AppHandle, name: String) {
+    if let Err(e) = app.emit_to(EventTarget::webview(MAIN), FILE_ARRIVED_EVENT, name) {
+        tracing::warn!(error = ?e, "no se pudo avisar que llegó un archivo");
+    }
+}
+
 fn on_download(app: &AppHandle, print_dir: &std::path::Path, event: DownloadEvent<'_>) -> bool {
     let downloads = app.state::<Downloads>();
     let Ok(mut pending) = downloads.0.lock() else {
@@ -181,12 +188,26 @@ fn on_download(app: &AppHandle, print_dir: &std::path::Path, event: DownloadEven
                 tracing::warn!(url = %url, "una descarga de WhatsApp no terminó");
                 return true;
             }
-            let name = path
-                .or(reserved)
-                .and_then(|p| p.file_name().and_then(|n| n.to_str()).map(str::to_string))
-                .unwrap_or_default();
-            if let Err(e) = app.emit_to(EventTarget::webview(MAIN), FILE_ARRIVED_EVENT, name) {
-                tracing::warn!(error = ?e, "no se pudo avisar que llegó un archivo");
+            let Some(file) = path.or(reserved) else {
+                notify(app, String::new());
+                return true;
+            };
+            let name = file.file_name().and_then(|n| n.to_str()).map(str::to_string).unwrap_or_default();
+            if crate::modules::printing::is_zip(&name) {
+                // "Descargar todo" de un grupo de fotos llega como .zip: se
+                // abre solo, en otro hilo para no trabar la pantalla.
+                let app = app.clone();
+                let dir = print_dir.to_path_buf();
+                std::thread::spawn(move || match crate::modules::printing::extract_zip(&dir, &file) {
+                    Ok(names) if !names.is_empty() => names.into_iter().for_each(|n| notify(&app, n)),
+                    Ok(_) => notify(&app, name),
+                    Err(e) => {
+                        tracing::warn!(error = ?e, "no se pudo abrir el .zip de WhatsApp");
+                        notify(&app, name);
+                    }
+                });
+            } else {
+                notify(app, name);
             }
             true
         }

@@ -35,6 +35,8 @@ tauri-plugin-updater = "2.14.1"
 # Abrir archivos con su programa y enlaces en el navegador, solo desde Rust
 # (la interfaz no tiene permiso para sus comandos).
 tauri-plugin-opener = "2"
+# Abrir los .zip de "Descargar todo" de WhatsApp (ya venía con calamine).
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [profile.release]
 # Instalador más chico para la PC de la tienda.
