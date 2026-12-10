@@ -3,7 +3,7 @@
 > Este archivo dice **en qué va el proyecto**. Se actualiza al final de cada sesión de trabajo, en el mismo PR (regla de `CLAUDE.md`). Las fases vienen de `01-vision-y-alcance.md`; la fase 1 se dividió en etapas para poder avanzar una por PR.
 
 **Última actualización:** 2026-12-10
-**Versión del código:** 0.1.1 (lista para publicar con la etiqueta `v0.1.1`). La `v0.1.0` se etiquetó pero su Release no se pudo crear (ver Siguientes pasos).
+**Versión del código:** 0.1.2 (lista para publicar con la etiqueta `v0.1.2`). Publicada: 0.1.1 (Windows y Mac). La `v0.1.0` se etiquetó pero su Release no se pudo crear.
 **Etapa actual:** Fase 1, etapa **1.8 · Actualizaciones** en revisión: el código y la llave pública están listos; falta publicar la primera versión (etiqueta `v0.1.0`) y probar una actualización real (pasos en `06-despliegue-y-soporte.md`). Las etapas 1.6 y 1.7 ya se probaron en Windows y quedaron bien. Sigue la **1.9 · Puesta en marcha**.
 
 ## Fases y etapas
@@ -55,7 +55,7 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 ## Siguientes pasos
 
 1. **Secretos de firma en GitHub** (`TAURI_SIGNING_PRIVATE_KEY` y `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`): los pone el dueño (pasos en `06`, "Llave de firma"). La llave pública ya está en `tauri.conf.json` (PR #13). Si faltan, la Action de publicar falla antes de compilar y lo dice.
-2. **Publicar la 0.1.1 y probar el actualizador.** Con la `v0.1.0` la Action compiló y firmó bien, pero GitHub respondió "Resource not accessible by integration" al crear el Release, aunque el token tenía `Contents: write`, el repositorio tiene "Read and write permissions" y no hay rulesets (tres intentos, todos reintentos de la misma ejecución). La 0.1.1 (PR #16) es una ejecución nueva. Si vuelve a fallar, plan B: un token personal de GitHub de grano fino (solo este repositorio, `Contents: Read and write`) guardado como secreto `RELEASE_TOKEN` y pasado a `tauri-action` como `GITHUB_TOKEN`. Cuando una versión quede publicada, instalarla y publicar otra para probar la actualización automática.
+2. **Probar el actualizador de verdad.** La 0.1.1 ya está publicada (la `v0.1.0` falló al crear el Release con "Resource not accessible by integration" en tres reintentos de la misma ejecución; la `v0.1.1`, ejecución nueva, salió bien. Si vuelve a pasar: probar con una etiqueta nueva y, si no, un token de grano fino como secreto `RELEASE_TOKEN`). Instalar la 0.1.1, publicar la 0.1.2 (PR #17, aviso "Se actualizó el programa a la versión…") y ver que al abrir la 0.1.1 se actualiza sola, que en Respaldos aparece "Antes de instalar una actualización" y que con una venta a medias no se actualiza. Con eso se cierra la 1.8. Las firmas ya traen la versión, así que se puede encender `requireSignedVersion`.
 3. **Puesta en marcha (1.9):** prueba con los usuarios, instalador en la PC de la tienda (desde el Release), carga del catálogo real (fuera del repo, con `docs/ejemplos/catalogo-de-prueba.xlsx` como plantilla), **quitar los productos de prueba**, poner precio a los servicios y versión 1.0.0.
 4. **Preguntar al dueño cómo hace hoy el corte** (fondo, si saca dinero durante el día y qué anota). El programa ya lo permite todo como opcional (D28); con la respuesta se ajustan textos y sugerencias.
 5. **Poner precio a los servicios** (Copia, Impresión, Escaneo) desde Productos cuando el dueño diga sus precios. Hoy dicen "Sin precio" y con total $0 no se puede cobrar.
@@ -105,3 +105,4 @@ La lista completa de preguntas está en `07-decisiones-y-pendientes.md`.
 | 2026-12-10 | #14 | README con enlace para descargar el instalador y cómo publicar versiones. |
 | 2026-12-10 | #15 | La Action de publicar también compila un `.dmg` universal para Mac y el README dice qué archivo bajar en cada sistema (D33). |
 | 2026-12-10 | #16 | Versión 0.1.1 (primera con `.dmg` de Mac) y acciones de checkout y setup-node en v6 (las v4 usaban Node 20, ya obsoleto). |
+| 2026-12-10 | #17 | Versión 0.1.2: aviso "Se actualizó el programa a la versión…" al abrir después de una actualización (para probar el actualizador). |

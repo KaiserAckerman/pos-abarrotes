@@ -1,7 +1,7 @@
 {
   "name": "pos-abarrotes",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "description": "Punto de venta de escritorio, offline-first, para una tienda de abarrotes, papelería e impresiones.",
   "license": "MIT",

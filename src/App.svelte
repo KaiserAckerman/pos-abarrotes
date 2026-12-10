@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import Icon, { type IconName } from "./lib/components/Icon.svelte";
-  import { getAppStatus, type AppStatus } from "./lib/api";
+  import { backupOverview, getAppStatus, type AppStatus } from "./lib/api";
   import SaleScreen from "./lib/screens/SaleScreen.svelte";
   import PlaceholderScreen from "./lib/screens/PlaceholderScreen.svelte";
   import SettingsScreen from "./lib/screens/SettingsScreen.svelte";
@@ -45,9 +45,38 @@
   // Las pestañas de módulos apagados no aparecen (D10).
   let tabs = $derived(allTabs.filter((t) => !t.feature || status?.features[t.feature]));
 
+  /** Versión a la que se acaba de actualizar (para el aviso "Se actualizó…"). */
+  let updatedTo = $state<string | null>(null);
+  const SEEN_VERSION_KEY = "pos.lastSeenVersion";
+
+  /**
+   * Si la versión cambió desde la última vez que se abrió, avisa una vez.
+   * Las versiones que no guardaban la última versión vista (0.1.1 y
+   * anteriores) se reconocen por el respaldo "antes-de-actualizar" de los
+   * últimos 30 minutos.
+   */
+  async function noticeIfUpdated(version: string) {
+    const seen = localStorage.getItem(SEEN_VERSION_KEY);
+    localStorage.setItem(SEEN_VERSION_KEY, version);
+    if (seen) {
+      if (seen !== version) updatedTo = version;
+      return;
+    }
+    try {
+      const justUpdated = (await backupOverview()).backups.some(
+        (b) => b.label === "antes-de-actualizar" && Date.now() - new Date(b.takenAt).getTime() < 30 * 60 * 1000,
+      );
+      if (justUpdated) updatedTo = version;
+    } catch {
+      // Sin aviso: no es importante.
+    }
+  }
+
   async function refreshStatus() {
     try {
+      const first = status === null;
       status = await getAppStatus();
+      if (first) noticeIfUpdated(status.version);
       loadError = null;
     } catch (e) {
       loadError = String(e);
@@ -79,6 +108,14 @@
       </button>
     {/each}
   </nav>
+
+  {#if updatedTo}
+    <div class="updated notice" role="status">
+      <Icon name="check-circle" />
+      <span>Se actualizó el programa a la versión {updatedTo}. Todo lo guardado sigue igual.</span>
+      <button class="btn" onclick={() => (updatedTo = null)}>Entendido</button>
+    </div>
+  {/if}
 
   {#if loadError}
     <div class="infobar notice" role="alert">
@@ -157,6 +194,20 @@
   }
   .notice {
     margin: var(--space-4) var(--space-4) 0;
+  }
+  .updated {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-card);
+    color: var(--color-primary-ink);
+  }
+  .updated span {
+    flex: 1;
+    color: var(--color-foreground);
   }
   .content {
     flex: 1;
