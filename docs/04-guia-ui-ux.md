@@ -58,6 +58,8 @@ Mientras el diálogo está abierto, el lector no agrega productos y el teclado d
 
 **Cancelar venta** (rojo) pide confirmar: "¿Seguro que quieres cancelar esta venta de $X? Se quitarán todos los productos."
 
+**Productos por kilo (D34):** al agregarlos se abre "¿Cuánto pesó?" con el nombre y el precio por kilo, el peso en grande ("0.750 kg"), atajos **1/4 kg · 1/2 kg · 3/4 kg · 1 kg** y teclado numérico; el botón dice lo que hace ("Poner 0.750 kg"). En el ticket el renglón dice "$120.00 el kilo" y, en lugar de `− / +`, un botón con la báscula y el peso que vuelve a abrir el diálogo. Cuenta como un artículo.
+
 **Venta a medias:** si se fue la luz o se cerró el programa con productos en la venta, al abrir aparecen como estaban, con un aviso azul "Se recuperó la venta que había quedado a medias" (D24).
 
 ## Pantalla Productos

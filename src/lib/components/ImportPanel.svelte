@@ -3,7 +3,7 @@
   // Paso 1: elegir el archivo. Paso 2: Rust lo revisa sin guardar nada y aquí
   // se muestra qué va a pasar. Solo al tocar "Cargar" se guarda (con respaldo).
   import Icon from "./Icon.svelte";
-  import { catalogImport, catalogImportPreview, type ImportSummary } from "../api";
+  import { catalogImport, catalogImportPreview, catalogTemplate, type ImportSummary } from "../api";
   import { formatCents } from "../utils/money";
   import { formatQty } from "../utils/quantity";
 
@@ -20,6 +20,17 @@
   let summary = $state<ImportSummary | null>(null);
   let error = $state<string | null>(null);
   let busy = $state(false);
+  /** Dónde quedó la plantilla descargada. */
+  let templatePath = $state<string | null>(null);
+
+  async function downloadTemplate() {
+    error = null;
+    try {
+      templatePath = await catalogTemplate();
+    } catch (e) {
+      error = String(e);
+    }
+  }
 
   let loadable = $derived(summary ? summary.newCount + summary.updatedCount : 0);
 
@@ -125,10 +136,25 @@
 
     <p class="label">Primero se revisa el archivo. Nada se guarda hasta que toques "Cargar".</p>
 
-    <button class="btn btn-primary pick" onclick={() => fileInput.click()} disabled={busy}>
-      <Icon name="file-xls" />
-      {busy ? "Revisando el archivo…" : "Elegir archivo"}
-    </button>
+    <div class="pick-row">
+      <button class="btn btn-primary pick" onclick={() => fileInput.click()} disabled={busy}>
+        <Icon name="file-xls" />
+        {busy ? "Revisando el archivo…" : "Elegir archivo"}
+      </button>
+      <button class="btn" onclick={downloadTemplate} disabled={busy}>
+        <Icon name="download-simple" />
+        Descargar plantilla
+      </button>
+    </div>
+    {#if templatePath}
+      <p class="template" role="status">
+        <Icon name="check-circle" size={24} />
+        <span>
+          Se guardó la plantilla en <strong>{templatePath}</strong>. Ábrela con Excel, llena un renglón por producto,
+          guárdala y luego elígela con "Elegir archivo".
+        </span>
+      </p>
+    {/if}
   </div>
 {:else}
   <div class="review">
@@ -225,6 +251,22 @@
 {/if}
 
 <style>
+  .pick-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+    align-items: center;
+  }
+  .template {
+    display: flex;
+    gap: var(--space-2);
+    align-items: flex-start;
+    margin: var(--space-3) 0 0;
+    word-break: break-word;
+  }
+  .template :global(.icon) {
+    color: var(--color-primary-ink);
+  }
   .hidden {
     display: none;
   }

@@ -28,6 +28,8 @@ use crate::modules::inventory::Product;
 pub const ONE_UNIT_MILLI: i64 = 1000;
 /// Tope por renglón, para que un dedazo no deje 5,000 piezas.
 pub const MAX_QTY_MILLI: i64 = 999 * ONE_UNIT_MILLI;
+/// Unidad de los productos que se venden por peso.
+pub const UNIT_KG: &str = "kg";
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -50,7 +52,8 @@ pub struct SaleLine {
 pub struct SaleView {
     pub lines: Vec<SaleLine>,
     pub total_cents: i64,
-    /// Suma de cantidades en milésimas (para "3 artículos").
+    /// Artículos en milésimas (para "3 artículos"): piezas sumadas y cada
+    /// producto por kilo como uno.
     pub item_count_milli: i64,
     /// Último renglón agregado o modificado, para resaltarlo.
     pub last_line_id: Option<u64>,
@@ -82,7 +85,12 @@ impl CurrentSale {
         SaleView {
             lines: self.lines.clone(),
             total_cents: self.total_cents(),
-            item_count_milli: self.lines.iter().map(|l| l.qty_milli).sum(),
+            // Un producto por kilo cuenta como un artículo, pese lo que pese.
+            item_count_milli: self
+                .lines
+                .iter()
+                .map(|l| if l.unit == UNIT_KG { ONE_UNIT_MILLI } else { l.qty_milli })
+                .sum(),
             last_line_id: self.last_line_id,
             can_undo_remove: self.last_removed.is_some(),
             recovered: self.recovered,
@@ -116,11 +124,19 @@ impl CurrentSale {
 
     /// Agrega una unidad del producto. Si ya está en la venta, le suma uno
     /// a ese renglón en lugar de repetirlo.
+    ///
+    /// Productos por kilo (1.9): el renglón nuevo empieza en 1 kg y la
+    /// interfaz pide el peso enseguida. Si ya estaba, no se suma otro kilo:
+    /// solo se marca como el último tocado para corregir su peso.
     pub fn add_product(&mut self, product: &Product) -> AppResult<SaleView> {
         self.last_removed = None;
         self.recovered = false;
         if let Some(line) = self.lines.iter_mut().find(|l| l.product_id == product.id) {
             let line_id = line.line_id;
+            if line.unit == UNIT_KG {
+                self.last_line_id = Some(line_id);
+                return Ok(self.view());
+            }
             return self.change_qty(line_id, 1);
         }
         self.next_line_id += 1;
@@ -148,6 +164,31 @@ impl CurrentSale {
             .clamp(ONE_UNIT_MILLI, MAX_QTY_MILLI);
         line.qty_milli = qty;
         line.line_total_cents = line_total(line.unit_price_cents, qty);
+        self.last_line_id = Some(line_id);
+        self.last_removed = None;
+        self.recovered = false;
+        Ok(self.view())
+    }
+
+    /// Pone la cantidad exacta de un renglón: el peso de un producto por kilo
+    /// (en gramos, o sea milésimas de kilo) o las piezas tecleadas.
+    pub fn set_qty(&mut self, line_id: u64, qty_milli: i64) -> AppResult<SaleView> {
+        let line = self.line_mut(line_id)?;
+        if qty_milli <= 0 {
+            return Err(AppError::User(if line.unit == UNIT_KG {
+                "Escribe cuánto pesó, por ejemplo 0.250 para un cuarto de kilo.".into()
+            } else {
+                "La cantidad debe ser de al menos 1.".into()
+            }));
+        }
+        if qty_milli > MAX_QTY_MILLI {
+            return Err(AppError::User("Esa cantidad es demasiado grande. Revisa lo que escribiste.".into()));
+        }
+        if line.unit != UNIT_KG && qty_milli % ONE_UNIT_MILLI != 0 {
+            return Err(AppError::User("Este producto se vende por pieza: escribe piezas enteras.".into()));
+        }
+        line.qty_milli = qty_milli;
+        line.line_total_cents = line_total(line.unit_price_cents, qty_milli);
         self.last_line_id = Some(line_id);
         self.last_removed = None;
         self.recovered = false;
@@ -299,6 +340,51 @@ mod tests {
         let mut sale = CurrentSale::default();
         assert!(sale.change_qty(99, 1).is_err());
         assert!(sale.remove_line(99).is_err());
+    }
+
+    fn by_kilo(id: i64, price_cents: i64) -> Product {
+        Product { unit: UNIT_KG.into(), ..product(id, price_cents) }
+    }
+
+    #[test]
+    fn weight_sets_the_exact_kilos() {
+        let mut sale = CurrentSale::default();
+        let id = sale.add_product(&by_kilo(1, 4590)).unwrap().lines[0].line_id;
+        // 0.750 kg a $45.90 = $34.425 → $34.43
+        let v = sale.set_qty(id, 750).unwrap();
+        assert_eq!(v.lines[0].qty_milli, 750);
+        assert_eq!(v.lines[0].line_total_cents, 3443);
+        assert_eq!(v.total_cents, 3443);
+        assert_eq!(v.last_line_id, Some(id));
+        // Cuenta como un artículo, no como 0.75.
+        assert_eq!(v.item_count_milli, ONE_UNIT_MILLI);
+    }
+
+    #[test]
+    fn scanning_a_kilo_product_again_does_not_add_another_kilo() {
+        let mut sale = CurrentSale::default();
+        let id = sale.add_product(&by_kilo(1, 1000)).unwrap().lines[0].line_id;
+        sale.set_qty(id, 500).unwrap();
+        sale.add_product(&product(2, 300)).unwrap();
+        let v = sale.add_product(&by_kilo(1, 1000)).unwrap();
+        assert_eq!(v.lines.len(), 2);
+        assert_eq!(v.lines[0].qty_milli, 500);
+        assert_eq!(v.last_line_id, Some(id));
+    }
+
+    #[test]
+    fn exact_quantity_is_checked() {
+        let mut sale = CurrentSale::default();
+        let kg = sale.add_product(&by_kilo(1, 1000)).unwrap().lines[0].line_id;
+        let pc = sale.add_product(&product(2, 300)).unwrap().lines[1].line_id;
+        assert!(sale.set_qty(kg, 0).is_err());
+        assert!(sale.set_qty(kg, -5).is_err());
+        assert!(sale.set_qty(kg, MAX_QTY_MILLI + 1).is_err());
+        // Las piezas no llevan fracciones.
+        assert!(sale.set_qty(pc, 1500).is_err());
+        assert_eq!(sale.set_qty(pc, 3000).unwrap().lines[1].line_total_cents, 900);
+        // Un error no cambia nada.
+        assert_eq!(sale.view().lines[0].qty_milli, 1000);
     }
 
     #[test]

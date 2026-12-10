@@ -7,6 +7,24 @@ mod modules;
 
 use tauri::Manager;
 
+/// Abre la base y recupera la venta que haya quedado a medias (D24).
+fn open_database(data_dir: &std::path::Path) -> error::AppResult<(db::Db, modules::sales::CurrentSale)> {
+    let database = db::open(data_dir)?;
+    // Si el programa se cerró (o se fue la luz) con una venta a medias,
+    // se recupera tal como estaba.
+    let pending = {
+        let conn = database
+            .conn
+            .lock()
+            .map_err(|_| error::AppError::User("La base de datos está ocupada.".into()))?;
+        modules::sales::draft::load(&conn)?
+    };
+    if !pending.is_empty() {
+        tracing::info!(lines = pending.lines().len(), "venta a medias recuperada");
+    }
+    Ok((database, pending))
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -27,42 +45,48 @@ pub fn run() {
                 .init();
 
             // Base de datos en %APPDATA%\<identificador>\pos.db
+            // Si no abre (por ejemplo, una migración que falla), el programa
+            // no se cierra sin decir nada: abre una pantalla con el problema
+            // y qué hacer (1.9). La base no se toca: las migraciones van en
+            // una sola transacción.
             let data_dir = app.path().app_data_dir()?;
-            let database = db::open(&data_dir).map_err(|e| {
-                tracing::error!(error = ?e, "no se pudo abrir la base de datos");
-                e
-            })?;
-            // Si el programa se cerró (o se fue la luz) con una venta a medias,
-            // se recupera tal como estaba (D24).
-            let pending = {
-                let conn = database.conn.lock().expect("base de datos recién abierta");
-                modules::sales::draft::load(&conn)?
-            };
-            if !pending.is_empty() {
-                tracing::info!(lines = pending.lines().len(), "venta a medias recuperada");
-            }
-            app.manage(database);
-            app.manage(commands::SaleState(std::sync::Mutex::new(pending)));
-            app.manage(modules::updates::PendingUpdate::default());
+            match open_database(&data_dir) {
+                Ok((database, pending)) => {
+                    app.manage(database);
+                    app.manage(commands::SaleState(std::sync::Mutex::new(pending)));
+                    app.manage(commands::StartupProblem(None));
 
-            // Respaldo diario (D30): al abrir, y cada media hora por si el
-            // programa se queda abierto de un día para otro. Va en otro hilo
-            // para no hacer esperar la ventana mientras se copia a la nube.
-            let handle = app.handle().clone();
-            std::thread::spawn(move || loop {
-                if let Err(e) = modules::backup::daily_if_needed(&handle.state::<db::Db>()) {
-                    tracing::error!(error = ?e, "no se pudo hacer el respaldo diario");
+                    // Respaldo diario (D30): al abrir, y cada media hora por si el
+                    // programa se queda abierto de un día para otro. Va en otro hilo
+                    // para no hacer esperar la ventana mientras se copia a la nube.
+                    let handle = app.handle().clone();
+                    std::thread::spawn(move || loop {
+                        if let Err(e) = modules::backup::daily_if_needed(&handle.state::<db::Db>()) {
+                            tracing::error!(error = ?e, "no se pudo hacer el respaldo diario");
+                        }
+                        std::thread::sleep(std::time::Duration::from_secs(30 * 60));
+                    });
                 }
-                std::thread::sleep(std::time::Duration::from_secs(30 * 60));
-            });
+                Err(e) => {
+                    tracing::error!(error = ?e, "no se pudo abrir la base de datos");
+                    app.manage(commands::StartupProblem(Some(commands::StartupInfo {
+                        detail: commands::startup_detail(&e),
+                        data_dir: data_dir.display().to_string(),
+                        log_dir: log_dir.display().to_string(),
+                    })));
+                }
+            }
+            app.manage(modules::updates::PendingUpdate::default());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            commands::startup_problem,
             commands::app_status,
             commands::current_sale,
             commands::sale_add_barcode,
             commands::sale_add_product,
             commands::sale_change_qty,
+            commands::sale_set_qty,
             commands::sale_remove_line,
             commands::sale_undo_remove,
             commands::sale_cancel,
@@ -78,6 +102,7 @@ pub fn run() {
             commands::catalog_deactivate,
             commands::catalog_import_preview,
             commands::catalog_import,
+            commands::catalog_template,
             commands::quick_products,
             commands::stock_receive,
             commands::stock_correct,

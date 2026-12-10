@@ -36,6 +36,18 @@ export interface Product {
   trackStock: boolean;
 }
 
+/** La base no abrió al arrancar: qué pasó y dónde están los archivos. */
+export interface StartupInfo {
+  detail: string;
+  dataDir: string;
+  logDir: string;
+}
+
+/** null si todo abrió bien. Se pregunta antes de dibujar cualquier pantalla. */
+export function getStartupProblem(): Promise<StartupInfo | null> {
+  return invoke<StartupInfo | null>("startup_problem");
+}
+
 export function getAppStatus(): Promise<AppStatus> {
   return invoke<AppStatus>("app_status");
 }
@@ -81,6 +93,11 @@ export function saleAddProduct(productId: number): Promise<SaleView> {
 
 export function saleChangeQty(lineId: number, delta: number): Promise<SaleView> {
   return invoke<SaleView>("sale_change_qty", { lineId, delta });
+}
+
+/** Cantidad exacta del renglón en milésimas (el peso, para productos por kilo). */
+export function saleSetQty(lineId: number, qtyMilli: number): Promise<SaleView> {
+  return invoke<SaleView>("sale_set_qty", { lineId, qtyMilli });
 }
 
 export function saleRemoveLine(lineId: number): Promise<SaleView> {
@@ -403,6 +420,11 @@ export function catalogImportPreview(fileName: string, bytes: number[]): Promise
 }
 
 /** Respalda la base y carga los renglones buenos (ya confirmado). */
+/** Guarda la plantilla vacía (CSV) en Descargas y regresa la ruta del archivo. */
+export function catalogTemplate(): Promise<string> {
+  return invoke<string>("catalog_template");
+}
+
 export function catalogImport(fileName: string, bytes: number[]): Promise<ImportSummary> {
   return invoke<ImportSummary>("catalog_import", { fileName, bytes });
 }

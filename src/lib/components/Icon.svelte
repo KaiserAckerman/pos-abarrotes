@@ -40,6 +40,8 @@
   import folderSimple from "@phosphor-icons/core/assets/regular/folder-simple.svg?raw";
   import arrowsClockwise from "@phosphor-icons/core/assets/regular/arrows-clockwise.svg?raw";
   import downloadSimple from "@phosphor-icons/core/assets/regular/download-simple.svg?raw";
+  import scales from "@phosphor-icons/core/assets/regular/scales.svg?raw";
+  import warningOctagon from "@phosphor-icons/core/assets/regular/warning-octagon.svg?raw";
 
   const icons = {
     "shopping-cart": shoppingCart,
@@ -81,6 +83,8 @@
     "folder-simple": folderSimple,
     "arrows-clockwise": arrowsClockwise,
     "download-simple": downloadSimple,
+    scales,
+    "warning-octagon": warningOctagon,
   } as const;
 
   export type IconName = keyof typeof icons;
