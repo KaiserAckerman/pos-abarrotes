@@ -1,7 +1,8 @@
-# Publica una versión nueva (etapa 1.8, D31). Se dispara al subir una
-# etiqueta vX.Y.Z (por ejemplo v0.2.0): compila el instalador de Windows,
-# lo firma con la llave de actualizaciones y lo publica en GitHub Releases
-# junto con latest.json, que es lo que consulta "Buscar actualizaciones".
+# Publica una versión nueva (etapa 1.8, D31 y D33). Se dispara al subir una
+# etiqueta vX.Y.Z (por ejemplo v0.2.0): compila el instalador de Windows y
+# el de Mac, los firma con la llave de actualizaciones y los publica en
+# GitHub Releases junto con latest.json, que es lo que consulta el programa
+# para actualizarse.
 #
 # Necesita dos secretos del repositorio (Settings → Secrets and variables →
 # Actions): TAURI_SIGNING_PRIVATE_KEY y TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
@@ -21,7 +22,20 @@ concurrency:
 
 jobs:
   release:
-    runs-on: windows-latest
+    strategy:
+      # Si falla la de Mac, la de Windows (la de la tienda) se publica igual.
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            args: --config src-tauri/tauri.release.conf.json
+          - name: Mac
+            os: macos-latest
+            # Un solo .dmg para Mac con chip Apple y Mac con Intel.
+            args: --target universal-apple-darwin --config src-tauri/tauri.release.conf.json
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
@@ -55,6 +69,8 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -82,4 +98,4 @@ jobs:
           # Los archivos de actualización (.sig y latest.json) solo se hacen
           # aquí (tauri.release.conf.json): así `npm run tauri build` en casa no
           # pide la llave privada.
-          args: --config src-tauri/tauri.release.conf.json
+          args: ${{ matrix.args }}
