@@ -2,7 +2,7 @@
 
 Notas de cada versión en español sencillo.
 
-## 0.3.0 (sin publicar)
+## 0.3.0 (2026-12-10)
 
 - Pestaña nueva **WhatsApp**, dentro del mismo programa (sin ventana aparte). La primera vez se escanea el código con el celular y después ya no lo vuelve a pedir. Tiene un botón "Volver a cargar WhatsApp" por si se traba.
 - Pestaña **Impresiones**: lo que se descarga en WhatsApp (documentos y fotos) llega solo a la lista "Archivos que llegaron", con botón "Abrir" para verlo e imprimirlo con el programa de la computadora. La pestaña avisa cuántos archivos nuevos llegaron.
