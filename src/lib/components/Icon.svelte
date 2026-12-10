@@ -38,6 +38,8 @@
   import cloudCheck from "@phosphor-icons/core/assets/regular/cloud-check.svg?raw";
   import cloudWarning from "@phosphor-icons/core/assets/regular/cloud-warning.svg?raw";
   import folderSimple from "@phosphor-icons/core/assets/regular/folder-simple.svg?raw";
+  import arrowsClockwise from "@phosphor-icons/core/assets/regular/arrows-clockwise.svg?raw";
+  import downloadSimple from "@phosphor-icons/core/assets/regular/download-simple.svg?raw";
 
   const icons = {
     "shopping-cart": shoppingCart,
@@ -77,6 +79,8 @@
     "cloud-check": cloudCheck,
     "cloud-warning": cloudWarning,
     "folder-simple": folderSimple,
+    "arrows-clockwise": arrowsClockwise,
+    "download-simple": downloadSimple,
   } as const;
 
   export type IconName = keyof typeof icons;

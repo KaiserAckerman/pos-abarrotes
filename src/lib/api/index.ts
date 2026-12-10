@@ -1,5 +1,5 @@
 // Funciones tipadas para llamar a los comandos de Rust (src-tauri/src/commands.rs).
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 export interface AppStatus {
   version: string;
@@ -459,4 +459,41 @@ export function backupSetSyncDir(path: string): Promise<BackupOverview> {
 /** Restaura un respaldo (ya confirmado dos veces). */
 export function backupRestore(name: string): Promise<BackupFile | null> {
   return invoke<BackupFile | null>("backup_restore", { name });
+}
+
+/** Versión nueva publicada (etapa 1.8, D31). */
+export interface UpdateInfo {
+  version: string;
+  /** Notas de la versión (de CHANGELOG.md). */
+  notes: string | null;
+  /** Cuándo se publicó (ISO 8601). */
+  date: string | null;
+}
+
+export interface UpdateCheck {
+  currentVersion: string;
+  /** null si ya se tiene la versión más nueva. */
+  available: UpdateInfo | null;
+}
+
+/** Avance de la instalación de una actualización. */
+export type UpdateProgress =
+  | { stage: "backup" }
+  | { stage: "download"; downloaded: number; total: number | null }
+  | { stage: "install" };
+
+/** Busca si hay una versión nueva del programa (necesita internet). */
+export function updateCheck(): Promise<UpdateCheck> {
+  return invoke<UpdateCheck>("update_check");
+}
+
+/**
+ * Instala la versión encontrada por `updateCheck` (ya confirmado): respaldo,
+ * descarga con firma revisada e instalador. En Windows el programa se cierra
+ * y se vuelve a abrir solo, así que normalmente esta promesa no regresa.
+ */
+export function updateInstall(onProgress: (p: UpdateProgress) => void): Promise<void> {
+  const channel = new Channel<UpdateProgress>();
+  channel.onmessage = onProgress;
+  return invoke<void>("update_install", { onProgress: channel });
 }

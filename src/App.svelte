@@ -7,6 +7,7 @@
   import SettingsScreen from "./lib/screens/SettingsScreen.svelte";
   import ProductsScreen from "./lib/screens/ProductsScreen.svelte";
   import CashScreen from "./lib/screens/CashScreen.svelte";
+  import { checkQuietlyAfterStart, updates } from "./lib/updates.svelte";
 
   type ScreenId = "sale" | "products" | "cash" | "printing" | "reports" | "settings";
 
@@ -52,7 +53,12 @@
     }
   }
 
-  onMount(refreshStatus);
+  onMount(() => {
+    refreshStatus();
+    // Revisión discreta de actualizaciones (D31): si hay versión nueva, la
+    // pestaña Configuración lo dice. Nunca se instala sola.
+    checkQuietlyAfterStart();
+  });
 </script>
 
 <div class="shell">
@@ -66,6 +72,9 @@
       >
         <Icon name={tab.icon} />
         <span>{tab.label}</span>
+        {#if tab.id === "settings" && updates.last?.available}
+          <span class="badge">Versión nueva</span>
+        {/if}
       </button>
     {/each}
   </nav>
@@ -133,6 +142,14 @@
   }
   .tab.active {
     border-bottom-color: var(--color-accent);
+    font-weight: var(--weight-semibold);
+  }
+  .badge {
+    padding: 2px var(--space-2);
+    border-radius: var(--radius-control);
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    font-size: var(--text-label);
     font-weight: var(--weight-semibold);
   }
   .notice {

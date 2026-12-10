@@ -10,6 +10,9 @@ use tauri::Manager;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        // Actualizaciones firmadas (D31). Solo se usan desde Rust: la interfaz
+        // no tiene permiso para los comandos del plugin.
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             // Registro de errores en %LOCALAPPDATA%\<identificador>\logs, un archivo por día.
             let log_dir = app.path().app_log_dir()?;
@@ -40,6 +43,7 @@ pub fn run() {
             }
             app.manage(database);
             app.manage(commands::SaleState(std::sync::Mutex::new(pending)));
+            app.manage(modules::updates::PendingUpdate::default());
 
             // Respaldo diario (D30): al abrir, y cada media hora por si el
             // programa se queda abierto de un día para otro. Va en otro hilo
@@ -90,6 +94,8 @@ pub fn run() {
             commands::backup_now,
             commands::backup_set_sync_dir,
             commands::backup_restore,
+            commands::update_check,
+            commands::update_install,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar el programa");

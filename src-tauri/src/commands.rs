@@ -17,6 +17,7 @@ use crate::modules::inventory::catalog::{self, Category, ProductDetail, ProductI
 use crate::modules::inventory::import::{self, ImportSummary};
 use crate::modules::inventory::stock::{self, Movement};
 use crate::modules::backup::{self, BackupFile};
+use crate::modules::updates::{self, PendingUpdate, UpdateCheck, UpdateProgress};
 use crate::modules::{inventory, settings};
 
 /// Venta en curso compartida con los comandos (vive en memoria y se copia a
@@ -474,4 +475,60 @@ pub fn backup_restore(db: State<'_, Db>, sale: State<'_, SaleState>, name: Strin
     drop(conn);
     drop(current);
     Ok(backup::list(&local, sync.as_deref()).into_iter().find(|b| b.name == name))
+}
+
+/// "Buscar actualizaciones" (y la revisión discreta al abrir). No cambia
+/// nada: solo dice si hay versión nueva y la deja lista para instalar.
+#[tauri::command]
+pub async fn update_check(app: tauri::AppHandle, pending: State<'_, PendingUpdate>) -> AppResult<UpdateCheck> {
+    updates::check(&app, &pending).await
+}
+
+/// Error si hay una venta en curso. Suelta el candado al regresar, así que se
+/// puede usar antes de un `await`.
+fn ensure_no_sale(sale: &SaleState) -> AppResult<()> {
+    if lock_sale(sale)?.is_empty() {
+        Ok(())
+    } else {
+        Err(AppError::User(
+            "Hay una venta en curso en Vender. Termínala o cancélala antes de actualizar.".into(),
+        ))
+    }
+}
+
+/// "Instalar actualización" (ya confirmado). Nunca con una venta en curso
+/// (se revisa antes de empezar y otra vez antes de abrir el instalador).
+/// Primero hace el respaldo `antes-de-actualizar`, luego descarga y revisa la
+/// firma, y al final abre el instalador: en Windows el programa se cierra y
+/// el instalador lo vuelve a abrir ya actualizado.
+#[tauri::command]
+pub async fn update_install(
+    app: tauri::AppHandle,
+    db: State<'_, Db>,
+    sale: State<'_, SaleState>,
+    pending: State<'_, PendingUpdate>,
+    on_progress: tauri::ipc::Channel<UpdateProgress>,
+) -> AppResult<()> {
+    let update = pending
+        .get()
+        .ok_or_else(|| AppError::User("Primero busca actualizaciones.".into()))?;
+    ensure_no_sale(&sale)?;
+
+    let _ = on_progress.send(UpdateProgress::Backup);
+    let (file, copied) = backup::create(&db, "antes-de-actualizar")?;
+    tracing::info!(?file, ?copied, version = %update.version, "respaldo antes de actualizar");
+
+    let bytes = updates::download(&update, |p| {
+        let _ = on_progress.send(p);
+    })
+    .await?;
+
+    // Mientras se descargaba alguien pudo empezar a vender.
+    ensure_no_sale(&sale)?;
+    let _ = on_progress.send(UpdateProgress::Install);
+    tracing::warn!(version = %update.version, "abriendo el instalador de la actualización");
+    updates::install(&update, &bytes)?;
+    // En Windows no se llega aquí: el instalador cierra el programa. En otros
+    // sistemas la versión nueva ya quedó en su lugar y basta con reiniciar.
+    app.restart()
 }

@@ -1,0 +1,85 @@
+# Publica una versión nueva (etapa 1.8, D31). Se dispara al subir una
+# etiqueta vX.Y.Z (por ejemplo v0.2.0): compila el instalador de Windows,
+# lo firma con la llave de actualizaciones y lo publica en GitHub Releases
+# junto con latest.json, que es lo que consulta "Buscar actualizaciones".
+#
+# Necesita dos secretos del repositorio (Settings → Secrets and variables →
+# Actions): TAURI_SIGNING_PRIVATE_KEY y TAURI_SIGNING_PRIVATE_KEY_PASSWORD.
+# Pasos completos en docs/06-despliegue-y-soporte.md.
+name: Publicar versión
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - name: Revisar que la etiqueta, la versión, la llave y el CHANGELOG coincidan
+        shell: bash
+        run: node scripts/version.mjs --check "${GITHUB_REF_NAME}"
+
+      - name: Revisar que los secretos de firma existan
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ]; then
+            echo "ERROR: falta el secreto TAURI_SIGNING_PRIVATE_KEY (ver docs/06-despliegue-y-soporte.md)."
+            exit 1
+          fi
+
+      - name: Notas de la versión desde CHANGELOG.md
+        id: notes
+        shell: bash
+        run: |
+          {
+            echo "body<<FIN_DE_NOTAS"
+            node scripts/version.mjs --notes "${GITHUB_REF_NAME}"
+            echo "FIN_DE_NOTAS"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - run: npm ci
+
+      - name: Pruebas de Rust antes de publicar
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Compilar, firmar y publicar
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: POS Abarrotes ${{ github.ref_name }}
+          releaseBody: ${{ steps.notes.outputs.body }}
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+          # Los archivos de actualización (.sig y latest.json) solo se hacen
+          # aquí (tauri.release.conf.json): así `npm run tauri build` en casa no
+          # pide la llave privada.
+          args: --config src-tauri/tauri.release.conf.json
