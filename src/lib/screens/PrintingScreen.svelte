@@ -1,7 +1,7 @@
 <script lang="ts">
-  // Pantalla Impresiones (fase 2, D35). Primera parte: abrir WhatsApp Web en
-  // su propia ventana y ver los archivos que se descargaron ahí, que caen
-  // solos en la carpeta de impresiones. La vista previa, imprimir desde el
+  // Pantalla Impresiones (fase 2, D35 y D36). Primera parte: los archivos
+  // que se descargan en la pestaña WhatsApp, que caen solos en la carpeta de
+  // impresiones. La vista previa, imprimir desde el
   // programa y cobrar las impresiones vienen en las siguientes etapas; por
   // ahora "Abrir" usa el programa de la computadora (y desde ahí se imprime).
   import { onMount } from "svelte";
@@ -12,13 +12,12 @@
     printFileOpen,
     printFiles,
     printFolderOpen,
-    whatsappOpen,
     type PrintFile,
     type PrintFileKind,
     type PrintFolder,
   } from "../api";
 
-  let { whatsapp, onSettings }: { whatsapp: boolean; onSettings: () => void } = $props();
+  let { onWhatsapp }: { onWhatsapp: () => void } = $props();
 
   /** Cuántos archivos se ven antes de "Ver todos". */
   const SHOWN = 30;
@@ -33,7 +32,6 @@
 
   let folder = $state<PrintFolder | null>(null);
   let error = $state<string | null>(null);
-  let opening = $state(false);
   let showAll = $state(false);
   /** Archivos que llegaron con esta pantalla abierta: se marcan como nuevos. */
   let fresh = $state<string[]>([]);
@@ -59,18 +57,6 @@
       stop.then((unlisten) => unlisten());
     };
   });
-
-  async function openWhatsapp() {
-    opening = true;
-    error = null;
-    try {
-      await whatsappOpen();
-    } catch (e) {
-      error = String(e);
-    } finally {
-      opening = false;
-    }
-  }
 
   async function openFile(f: PrintFile) {
     error = null;
@@ -117,12 +103,10 @@
   <header>
     <h1>Impresiones</h1>
     <div class="actions">
-      {#if whatsapp}
-        <button class="btn btn-primary" disabled={opening} onclick={openWhatsapp}>
-          <Icon name="whatsapp-logo" />
-          {opening ? "Abriendo WhatsApp…" : "Abrir WhatsApp"}
-        </button>
-      {/if}
+      <button class="btn btn-primary" onclick={onWhatsapp}>
+        <Icon name="whatsapp-logo" />
+        Ir a WhatsApp
+      </button>
       <button class="btn" onclick={openFolder}>
         <Icon name="folder-simple" />
         Abrir carpeta
@@ -130,16 +114,8 @@
     </div>
   </header>
 
-  {#if !whatsapp}
-    <div class="infobar" role="status">
-      <Icon name="info" />
-      <span>WhatsApp está apagado. Se enciende en Configuración, en Módulos.</span>
-      <button class="btn" onclick={onSettings}><Icon name="gear" />Ir a Configuración</button>
-    </div>
-  {/if}
-
   <p class="hint">
-    En WhatsApp, toca el documento o la flecha de descargar de la foto que te mandaron. El archivo aparece aquí
+    En la pestaña WhatsApp, toca el documento o la flecha de descargar de la foto que te mandaron. El archivo aparece aquí
     abajo, listo para abrirlo e imprimirlo.
   </p>
 

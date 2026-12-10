@@ -1,7 +1,7 @@
 fn main() {
     // Declaramos los comandos de la app para que cada ventana tenga que pedir
-    // permiso explícito en `capabilities/`. Así la ventana de WhatsApp Web
-    // (etiqueta "whatsapp", D35) no puede llamar a ningún comando.
+    // permiso explícito en `capabilities/`. Así el navegador de WhatsApp Web
+    // (etiqueta "whatsapp", D35/D36) no puede llamar a ningún comando.
     tauri_build::try_build(tauri_build::Attributes::new().app_manifest(
         tauri_build::AppManifest::new().commands(&[
             "startup_problem",
@@ -45,8 +45,9 @@ fn main() {
             "backup_restore",
             "update_check",
             "update_install",
-            "feature_set",
-            "whatsapp_open",
+            "whatsapp_show",
+            "whatsapp_hide",
+            "whatsapp_reload",
             "print_files",
             "print_file_open",
             "print_folder_open",

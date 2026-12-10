@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "Permisos de la ventana principal. Ninguna otra ventana recibe acceso a los comandos.",
-  "windows": [
+  "description": "Permisos solo del navegador de la interfaz (main). WhatsApp Web vive en la misma ventana pero es otro navegador (whatsapp) y no recibe ningún permiso: por eso se nombra el navegador (webviews) y no la ventana (windows), que incluiría a los dos (D36).",
+  "webviews": [
     "main"
   ],
   "permissions": [
@@ -48,8 +48,9 @@
     "allow-backup-restore",
     "allow-update-check",
     "allow-update-install",
-    "allow-feature-set",
-    "allow-whatsapp-open",
+    "allow-whatsapp-show",
+    "allow-whatsapp-hide",
+    "allow-whatsapp-reload",
     "allow-print-files",
     "allow-print-file-open",
     "allow-print-folder-open"

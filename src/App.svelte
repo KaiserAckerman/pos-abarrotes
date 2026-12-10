@@ -8,12 +8,13 @@
   import ProductsScreen from "./lib/screens/ProductsScreen.svelte";
   import CashScreen from "./lib/screens/CashScreen.svelte";
   import PrintingScreen from "./lib/screens/PrintingScreen.svelte";
+  import WhatsAppScreen from "./lib/screens/WhatsAppScreen.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { PRINT_FILE_ARRIVED } from "./lib/api";
   import UpdateOverlay from "./lib/components/UpdateOverlay.svelte";
   import { startAutomaticUpdates, updates } from "./lib/updates.svelte";
 
-  type ScreenId = "sale" | "products" | "cash" | "printing" | "reports" | "settings";
+  type ScreenId = "sale" | "products" | "cash" | "printing" | "whatsapp" | "reports" | "settings";
 
   interface Tab {
     id: ScreenId;
@@ -27,7 +28,9 @@
     { id: "sale", label: "Vender", icon: "shopping-cart" },
     { id: "products", label: "Productos", icon: "package" },
     { id: "cash", label: "Caja", icon: "cash-register" },
-    { id: "printing", label: "Impresiones", icon: "printer", feature: "printing" },
+    // Impresiones y WhatsApp siempre están (D36).
+    { id: "printing", label: "Impresiones", icon: "printer" },
+    { id: "whatsapp", label: "WhatsApp", icon: "whatsapp-logo" },
     { id: "reports", label: "Reportes", icon: "chart-bar", feature: "reports" },
     { id: "settings", label: "Configuración", icon: "gear" },
   ];
@@ -184,7 +187,9 @@
     {:else if current === "cash"}
       <CashScreen onChange={refreshStatus} />
     {:else if current === "printing"}
-      <PrintingScreen whatsapp={status?.features.whatsapp ?? false} onSettings={() => go("settings")} />
+      <PrintingScreen onWhatsapp={() => go("whatsapp")} />
+    {:else if current === "whatsapp"}
+      <WhatsAppScreen />
     {:else if current === "reports"}
       <PlaceholderScreen title="Reportes" icon="chart-bar" phase="la fase 4" />
     {:else if current === "settings"}

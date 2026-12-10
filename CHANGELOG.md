@@ -4,9 +4,9 @@ Notas de cada versión en español sencillo.
 
 ## 0.3.0 (sin publicar)
 
-- Configuración → Módulos: botones para encender y apagar Impresiones y WhatsApp Web.
-- Pestaña Impresiones: botón "Abrir WhatsApp", que abre WhatsApp Web en su propia ventana. La primera vez se escanea el código con el celular y después ya no lo vuelve a pedir.
-- Lo que se descarga en WhatsApp (documentos y fotos) llega solo a la lista "Archivos que llegaron" de Impresiones, con botón "Abrir" para verlo e imprimirlo con el programa de la computadora. La pestaña avisa cuántos archivos nuevos llegaron.
+- Pestaña nueva **WhatsApp**, dentro del mismo programa (sin ventana aparte). La primera vez se escanea el código con el celular y después ya no lo vuelve a pedir. Tiene un botón "Volver a cargar WhatsApp" por si se traba.
+- Pestaña **Impresiones**: lo que se descarga en WhatsApp (documentos y fotos) llega solo a la lista "Archivos que llegaron", con botón "Abrir" para verlo e imprimirlo con el programa de la computadora. La pestaña avisa cuántos archivos nuevos llegaron.
+- Impresiones y WhatsApp siempre están; no hay que encenderlos.
 - Los enlaces que mandan por WhatsApp se abren en el navegador, no dentro del programa.
 
 ## 0.2.0 (2026-12-10)

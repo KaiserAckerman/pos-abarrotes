@@ -585,16 +585,6 @@ pub async fn update_install(
     app.restart()
 }
 
-// --- Módulos (Configuración) ---
-
-/// Enciende o apaga un módulo opcional desde Configuración → Módulos (D10).
-#[tauri::command]
-pub fn feature_set(db: State<'_, Db>, key: String, on: bool) -> AppResult<BTreeMap<String, bool>> {
-    let conn = lock(&db)?;
-    settings::set_feature(&conn, &key, on)?;
-    settings::features(&conn)
-}
-
 // --- Impresiones y WhatsApp Web (fase 2, D35) ---
 
 /// Carpeta de impresiones, junto a la base de datos.
@@ -606,13 +596,35 @@ fn print_dir(db: &Db) -> AppResult<std::path::PathBuf> {
     printing::folder(data_dir)
 }
 
-/// "Abrir WhatsApp": muestra la ventana de WhatsApp Web (la crea la primera
-/// vez). Esa ventana no puede llamar a ningún comando.
+/// Muestra la pestaña WhatsApp en el lugar que le deja la interfaz (en
+/// píxeles, debajo de las pestañas). La primera vez crea el navegador de
+/// WhatsApp, que no puede llamar a ningún comando. Es `async` a propósito:
+/// en Windows, crear un navegador desde un comando normal lo deja en blanco.
 #[tauri::command]
-pub fn whatsapp_open(app: tauri::AppHandle, db: State<'_, Db>) -> AppResult<()> {
+pub async fn whatsapp_show(
+    app: tauri::AppHandle,
+    db: State<'_, Db>,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+) -> AppResult<()> {
     let dir = print_dir(&db)?;
     let user_agent = settings::whatsapp_user_agent(&*lock(&db)?)?;
-    whatsapp::open(&app, dir, user_agent)
+    let webview = whatsapp::ensure(&app, dir, user_agent)?;
+    whatsapp::show(&webview, x, y, width, height)
+}
+
+/// Esconde la pestaña WhatsApp al ir a otra pestaña (sigue cargada).
+#[tauri::command]
+pub async fn whatsapp_hide(app: tauri::AppHandle) -> AppResult<()> {
+    whatsapp::hide(&app)
+}
+
+/// "Volver a cargar WhatsApp", por si la página se trabó.
+#[tauri::command]
+pub async fn whatsapp_reload(app: tauri::AppHandle) -> AppResult<()> {
+    whatsapp::reload(&app)
 }
 
 #[derive(Serialize)]

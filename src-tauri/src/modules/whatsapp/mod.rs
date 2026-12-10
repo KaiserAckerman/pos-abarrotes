@@ -1,35 +1,47 @@
-//! WhatsApp Web en una ventana propia del programa (fase 2, D35).
+//! WhatsApp Web dentro de la ventana del programa, como una pestaña más
+//! (fase 2, D35 y D36).
 //!
-//! - La ventana abre `https://web.whatsapp.com` y **no tiene acceso a los
-//!   comandos** del programa: en `capabilities/` solo la ventana `main` tiene
-//!   permisos (D20).
+//! - Es un segundo navegador interno ("webview" con etiqueta `whatsapp`)
+//!   puesto encima de la ventana principal, justo debajo de las pestañas.
+//!   La interfaz le dice dónde va y de qué tamaño (`show`) y lo esconde al
+//!   cambiar de pestaña (`hide`); no se cierra, así WhatsApp no tiene que
+//!   volver a cargar.
+//! - **No tiene acceso a los comandos** del programa: en `capabilities/` el
+//!   permiso es solo para el navegador `main` (D20), y además es una página
+//!   de internet, que Tauri no deja llamar a nada sin permiso explícito.
+//! - Solo navega en páginas de WhatsApp; los demás enlaces se abren en el
+//!   navegador de la PC.
 //! - Lo que se descarga ahí (tocar un documento, o la flecha de descargar en
-//!   una foto) se guarda en la carpeta de impresiones y se avisa a la ventana
-//!   principal con el evento `print-file-arrived`.
+//!   una foto) se guarda en la carpeta de impresiones y se avisa a la
+//!   interfaz con el evento `print-file-arrived`.
 //! - La sesión (el QR que se escanea con el celular) se queda guardada en el
 //!   perfil del navegador interno del programa, así que solo se vincula una
 //!   vez.
-//! - Cerrar la ventana solo la esconde, para que WhatsApp no tenga que
-//!   volver a cargar; al cerrar la ventana principal se cierra todo
-//!   (`lib.rs`).
-//! - Los enlaces a otras páginas se abren en el navegador de la PC, no aquí.
+//!
+//! Todo lo que crea o mueve el navegador se llama desde comandos `async`:
+//! en Windows, crear un navegador desde un comando normal lo deja en blanco
+//! (se traba esperando al hilo principal). Eso fue lo que pasó en la primera
+//! versión (ventana en blanco).
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use tauri::webview::{DownloadEvent, NewWindowResponse, WebviewWindowBuilder};
-use tauri::{AppHandle, Emitter, Manager, Url, WebviewUrl, WindowEvent};
+use tauri::webview::{DownloadEvent, NewWindowResponse, Webview, WebviewBuilder};
+use tauri::{AppHandle, Emitter, EventTarget, LogicalPosition, LogicalSize, Manager, Url, WebviewUrl};
 
 use crate::error::{AppError, AppResult};
 
-/// Etiqueta de la ventana. No aparece en `capabilities/`: sin permisos.
+/// Etiqueta del navegador de WhatsApp. No aparece en `capabilities/`.
 pub const LABEL: &str = "whatsapp";
+
+/// Ventana (y navegador) de la interfaz del programa.
+const MAIN: &str = "main";
 
 const HOME: &str = "https://web.whatsapp.com/";
 
-/// Evento que recibe la ventana principal cuando llega un archivo. Lleva
-/// el nombre del archivo (o vacío si no se supo, como en Mac).
+/// Evento que recibe la interfaz cuando llega un archivo. Lleva el nombre
+/// del archivo (o vacío si no se supo, como en Mac).
 pub const FILE_ARRIVED_EVENT: &str = "print-file-arrived";
 
 /// Descargas que empezaron y no han terminado: dirección → archivo donde
@@ -38,7 +50,7 @@ pub const FILE_ARRIVED_EVENT: &str = "print-file-arrived";
 #[derive(Default)]
 pub struct Downloads(Mutex<HashMap<String, PathBuf>>);
 
-/// ¿La dirección es de WhatsApp? Solo esas páginas se abren en la ventana.
+/// ¿La dirección es de WhatsApp? Solo esas páginas se abren en la pestaña.
 pub fn is_whatsapp(url: &Url) -> bool {
     match url.scheme() {
         "https" => {}
@@ -63,26 +75,25 @@ fn open_outside(url: &Url) {
     }
 }
 
-/// Muestra la ventana de WhatsApp (la crea si no existe).
+fn ui_error(what: &str, e: impl std::fmt::Display) -> AppError {
+    tracing::error!(error = %e, "{what}");
+    AppError::User(format!("{what}. Cierra el programa y vuelve a abrirlo."))
+}
+
+/// El navegador de WhatsApp; lo crea (escondido) si todavía no existe.
 /// `user_agent`: si no está vacío, reemplaza el del navegador interno (por si
 /// algún día WhatsApp Web no lo acepta; se pone en `settings`).
-pub fn open(app: &AppHandle, print_dir: PathBuf, user_agent: Option<String>) -> AppResult<()> {
-    if let Some(window) = app.get_webview_window(LABEL) {
-        let _ = window.unminimize();
-        window
-            .show()
-            .and_then(|_| window.set_focus())
-            .map_err(|e| AppError::User(format!("No se pudo mostrar WhatsApp. {e}")))?;
-        return Ok(());
+pub fn ensure(app: &AppHandle, print_dir: PathBuf, user_agent: Option<String>) -> AppResult<Webview> {
+    if let Some(webview) = app.get_webview(LABEL) {
+        return Ok(webview);
     }
+    let window = app
+        .get_window(MAIN)
+        .ok_or_else(|| AppError::User("No se encontró la ventana del programa.".into()))?;
 
     let url: Url = HOME.parse().expect("dirección fija válida");
     let download_app = app.clone();
-    let mut builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::External(url))
-        .title("WhatsApp")
-        .inner_size(1200.0, 820.0)
-        .min_inner_size(900.0, 600.0)
-        .center()
+    let mut builder = WebviewBuilder::new(LABEL, WebviewUrl::External(url))
         .on_navigation(|url| {
             if is_whatsapp(url) {
                 true
@@ -101,18 +112,41 @@ pub fn open(app: &AppHandle, print_dir: PathBuf, user_agent: Option<String>) -> 
     if let Some(ua) = user_agent.filter(|ua| !ua.trim().is_empty()) {
         builder = builder.user_agent(ua.trim());
     }
-    let window = builder
-        .build()
-        .map_err(|e| AppError::User(format!("No se pudo abrir WhatsApp. {e}")))?;
+    tracing::info!("se crea la pestaña de WhatsApp");
+    let webview = window
+        .add_child(builder, LogicalPosition::new(0.0, 0.0), LogicalSize::new(1.0, 1.0))
+        .map_err(|e| ui_error("No se pudo abrir WhatsApp", e))?;
+    webview.hide().map_err(|e| ui_error("No se pudo acomodar WhatsApp", e))?;
+    Ok(webview)
+}
 
-    // Cerrar solo esconde: así no se vuelve a cargar cada vez.
-    let hide = window.clone();
-    window.on_window_event(move |event| {
-        if let WindowEvent::CloseRequested { api, .. } = event {
-            api.prevent_close();
-            let _ = hide.hide();
-        }
-    });
+/// Pone WhatsApp en el lugar que le toca en la pantalla (en píxeles de la
+/// interfaz, desde la esquina de arriba a la izquierda) y lo muestra.
+pub fn show(webview: &Webview, x: f64, y: f64, width: f64, height: f64) -> AppResult<()> {
+    let bounds = tauri::Rect {
+        position: LogicalPosition::new(x.max(0.0), y.max(0.0)).into(),
+        size: LogicalSize::new(width.max(1.0), height.max(1.0)).into(),
+    };
+    webview
+        .set_bounds(bounds)
+        .and_then(|_| webview.show())
+        .map_err(|e| ui_error("No se pudo mostrar WhatsApp", e))
+}
+
+/// Esconde WhatsApp (al cambiar de pestaña). Sigue cargado.
+pub fn hide(app: &AppHandle) -> AppResult<()> {
+    if let Some(webview) = app.get_webview(LABEL) {
+        webview.hide().map_err(|e| ui_error("No se pudo esconder WhatsApp", e))?;
+    }
+    Ok(())
+}
+
+/// "Volver a cargar": abre otra vez la página de WhatsApp, por si se trabó.
+pub fn reload(app: &AppHandle) -> AppResult<()> {
+    if let Some(webview) = app.get_webview(LABEL) {
+        let url: Url = HOME.parse().expect("dirección fija válida");
+        webview.navigate(url).map_err(|e| ui_error("No se pudo volver a cargar WhatsApp", e))?;
+    }
     Ok(())
 }
 
@@ -151,7 +185,7 @@ fn on_download(app: &AppHandle, print_dir: &std::path::Path, event: DownloadEven
                 .or(reserved)
                 .and_then(|p| p.file_name().and_then(|n| n.to_str()).map(str::to_string))
                 .unwrap_or_default();
-            if let Err(e) = app.emit_to("main", FILE_ARRIVED_EVENT, name) {
+            if let Err(e) = app.emit_to(EventTarget::webview(MAIN), FILE_ARRIVED_EVENT, name) {
                 tracing::warn!(error = ?e, "no se pudo avisar que llegó un archivo");
             }
             true

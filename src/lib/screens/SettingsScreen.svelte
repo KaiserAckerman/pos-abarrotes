@@ -2,7 +2,7 @@
   import Icon from "../components/Icon.svelte";
   import BackupPanel from "../components/BackupPanel.svelte";
   import UpdatePanel from "../components/UpdatePanel.svelte";
-  import { featureSet, loadDemoCatalog, removeDemoCatalog, type AppStatus } from "../api";
+  import { loadDemoCatalog, removeDemoCatalog, type AppStatus } from "../api";
   import { formatCents } from "../utils/money";
 
   /** "2026-12-09T15:04:05Z" → "9 de diciembre, 9:04 a. m." en la hora de la PC. */
@@ -41,28 +41,12 @@
     reports: "Reportes",
   };
 
-  /** Módulos que ya se pueden encender (los demás todavía no existen). */
-  const ready = new Set(["printing", "whatsapp"]);
+  /** Impresiones y WhatsApp siempre están (D36); los demás llegan después. */
+  const alwaysOn = new Set(["printing", "whatsapp"]);
   const comingIn: Record<string, string> = {
     mercadopago: "Llega en la fase 3",
     reports: "Llega en la fase 4",
   };
-
-  let featureError = $state<string | null>(null);
-  let featureBusy = $state(false);
-
-  async function toggleFeature(key: string, on: boolean) {
-    featureBusy = true;
-    featureError = null;
-    try {
-      await featureSet(key, on);
-      onChange();
-    } catch (e) {
-      featureError = String(e);
-    } finally {
-      featureBusy = false;
-    }
-  }
 </script>
 
 <section class="card settings">
@@ -170,26 +154,12 @@
     {/if}
 
     <h2>Módulos</h2>
-    <p class="hint">Los módulos encendidos aparecen como pestaña arriba. Apagarlos no borra nada.</p>
-    {#if featureError}
-      <div class="infobar" role="alert">
-        <Icon name="warning" />
-        <span>{featureError}</span>
-      </div>
-    {/if}
+    <p class="hint">Impresiones y WhatsApp siempre están. Estos módulos llegan más adelante:</p>
     <ul class="features">
-      {#each Object.entries(status.features) as [key, on] (key)}
+      {#each Object.keys(status.features).filter((k) => !alwaysOn.has(k)) as key (key)}
         <li>
-          <div class="feature-info">
-            <span>{featureNames[key] ?? key}</span>
-            <span class="label">{ready.has(key) ? (on ? "Encendido" : "Apagado") : (comingIn[key] ?? "Todavía no está listo")}</span>
-          </div>
-          {#if ready.has(key)}
-            <button class="btn" disabled={featureBusy} onclick={() => toggleFeature(key, !on)}>
-              <Icon name={on ? "x-circle" : "check-circle"} />
-              {on ? `Apagar ${featureNames[key] ?? key}` : `Encender ${featureNames[key] ?? key}`}
-            </button>
-          {/if}
+          <span>{featureNames[key] ?? key}</span>
+          <span class="label">{comingIn[key] ?? "Todavía no está listo"}</span>
         </li>
       {/each}
     </ul>
@@ -280,13 +250,6 @@
   .features li {
     align-items: center;
     gap: var(--space-3);
-  }
-  .feature-info {
-    display: flex;
-    flex-direction: column;
-  }
-  .features .btn :global(.icon) {
-    color: var(--color-accent);
   }
   .hint {
     margin: 0 0 var(--space-2);
