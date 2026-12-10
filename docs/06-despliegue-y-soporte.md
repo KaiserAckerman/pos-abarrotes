@@ -34,7 +34,7 @@
 ### Llave de firma (una sola vez)
 En la computadora del desarrollador, en PowerShell, dentro de la carpeta del proyecto:
 
-1. `npm run tauri signer generate -- -w "$HOME\.tauri\pos-abarrotes.key"` y escribir una contraseña (dos veces). Crea `pos-abarrotes.key` (privada) y `pos-abarrotes.key.pub` (pública).
+1. `mkdir "$HOME\.tauri" -Force; npx tauri signer generate -w "$HOME\.tauri\pos-abarrotes.key"` y escribir una contraseña (dos veces). Crea `pos-abarrotes.key` (privada) y `pos-abarrotes.key.pub` (pública). Con `npx`, no con `npm run tauri ... -- -w`: en PowerShell `npm` se queda con el `--` y toma `-w` como `--workspace`.
 2. Guardar la llave privada y su contraseña en un lugar seguro, además de la PC.
 3. En GitHub: repositorio → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, dos veces:
    - `TAURI_SIGNING_PRIVATE_KEY`: todo el contenido de `pos-abarrotes.key` (`Get-Content "$HOME\.tauri\pos-abarrotes.key" | Set-Clipboard` lo copia).
