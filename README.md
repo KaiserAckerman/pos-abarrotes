@@ -4,7 +4,18 @@ Punto de venta de escritorio para una tienda pequeña de abarrotes, papelería e
 
 ![Pantalla de venta](docs/img/pantalla-vender.png)
 
-> **Estado:** versión 0.1.0 en desarrollo. Ya se puede armar una venta (escanear o buscar productos, cambiar cantidades, quitar) y ver el total; el cobro llega en la siguiente etapa. Para probar sin catálogo real hay [productos de prueba](docs/catalogo-de-prueba.md) que se cargan desde Configuración. El avance etapa por etapa está en [docs/ESTADO.md](docs/ESTADO.md).
+> **Estado:** versión 0.1.0, casi lista para la tienda. Ya se puede vender y cobrar en efectivo, dar de alta productos (también desde Excel), llevar el inventario, hacer el corte de caja, y tiene respaldos y actualizaciones automáticas. Para probar sin catálogo real hay [productos de prueba](docs/catalogo-de-prueba.md) que se cargan desde Configuración. El avance etapa por etapa está en [docs/ESTADO.md](docs/ESTADO.md).
+
+## Descargar el programa (Windows)
+
+**[Descargar la versión más nueva](https://github.com/KaiserAckerman/pos-abarrotes/releases/latest)**: en esa página, en "Assets", baja el archivo que termina en **`_x64-setup.exe`** y ábrelo.
+
+- No hace falta instalar nada más ni tener permisos de administrador.
+- La primera vez Windows puede mostrar un aviso azul ("Windows protegió su PC") porque el programa no está firmado con un certificado de Microsoft. Toca **Más información** y luego **Ejecutar de todas formas**.
+- Después ya no hay que descargar nada: el programa se actualiza solo al abrirse cuando hay una versión nueva.
+- Todas las versiones y sus cambios están en [Releases](https://github.com/KaiserAckerman/pos-abarrotes/releases) y en [CHANGELOG.md](CHANGELOG.md).
+
+Lo de abajo es para quien quiera modificar el programa.
 
 ## Con qué está hecho
 
@@ -119,7 +130,11 @@ npm run tauri dev
 npm run tauri build
 ```
 
-El instalador queda en `src-tauri\target\release\bundle\nsis\`. Ese es el archivo que se lleva a la PC de la tienda; ahí **no** hace falta instalar Rust ni Node.
+El instalador queda en `src-tauri\target\release\bundle\nsis\`. Sirve para probar en tu computadora; en la PC de la tienda (donde **no** hace falta Rust ni Node) se instala el de [Releases](https://github.com/KaiserAckerman/pos-abarrotes/releases/latest), que es el que trae las actualizaciones automáticas.
+
+### Publicar una versión nueva
+
+Se sube una etiqueta `vX.Y.Z` y GitHub compila, firma y publica el instalador solo. Los pasos están en [docs/06-despliegue-y-soporte.md](docs/06-despliegue-y-soporte.md#cómo-publicar-una-versión).
 
 ---
 
