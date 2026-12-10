@@ -102,4 +102,5 @@ La lista completa de preguntas está en `07-decisiones-y-pendientes.md`.
 | 2026-12-10 | #11 | Etapa 1.8: actualizaciones firmadas (buscar e instalar desde Configuración, revisión discreta al abrir, respaldo antes de actualizar, nunca con venta en curso), un solo instalador NSIS, Action que publica el Release al subir una etiqueta y `scripts/version.mjs` (D31). |
 | 2026-12-10 | #12 | Las actualizaciones se instalan solas al abrir el programa si no hay venta en curso; con el programa abierto solo se avisa en Configuración (D32). Comando de la llave de firma corregido para PowerShell. |
 | 2026-12-10 | #13 | Llave pública de las actualizaciones en `tauri.conf.json` y CHANGELOG de la 0.1.0 con fecha: lista para publicar con la etiqueta `v0.1.0`. |
-| 2026-12-10 | #14 | README con enlace para descargar el instalador (Windows y Mac) y la Action de publicar también compila un `.dmg` universal para Mac (D33). |
+| 2026-12-10 | #14 | README con enlace para descargar el instalador y cómo publicar versiones. |
+| 2026-12-10 | #15 | La Action de publicar también compila un `.dmg` universal para Mac y el README dice qué archivo bajar en cada sistema (D33). |
