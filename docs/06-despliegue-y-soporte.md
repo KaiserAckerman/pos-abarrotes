@@ -34,7 +34,7 @@
 ### Llave de firma (una sola vez)
 En la computadora del desarrollador, en PowerShell, dentro de la carpeta del proyecto:
 
-1. `npm run tauri signer generate -- -w "$HOME\.tauri\pos-abarrotes.key"` y escribir una contraseña (dos veces). Crea `pos-abarrotes.key` (privada) y `pos-abarrotes.key.pub` (pública).
+1. `mkdir "$HOME\.tauri" -Force; npx tauri signer generate -w "$HOME\.tauri\pos-abarrotes.key"` y escribir una contraseña (dos veces). Crea `pos-abarrotes.key` (privada) y `pos-abarrotes.key.pub` (pública). Con `npx`, no con `npm run tauri ... -- -w`: en PowerShell `npm` se queda con el `--` y toma `-w` como `--workspace`.
 2. Guardar la llave privada y su contraseña en un lugar seguro, además de la PC.
 3. En GitHub: repositorio → **Settings** → **Secrets and variables** → **Actions** → **New repository secret**, dos veces:
    - `TAURI_SIGNING_PRIVATE_KEY`: todo el contenido de `pos-abarrotes.key` (`Get-Content "$HOME\.tauri\pos-abarrotes.key" | Set-Clipboard` lo copia).
@@ -48,9 +48,10 @@ En la computadora del desarrollador, en PowerShell, dentro de la carpeta del pro
 4. La Action **Publicar versión** (`.github/workflows/release.yml`) revisa que la etiqueta, la versión, la llave y el CHANGELOG coincidan (`node scripts/version.mjs --check`), corre las pruebas, compila el instalador firmado y publica el Release con `latest.json`. Tarda unos 15 a 25 minutos. Si algo no coincide, falla antes de compilar y dice qué falta.
 5. Si hay que repetir una versión que falló: borrar la etiqueta (`git push --delete origin v0.2.0; git tag -d v0.2.0`) y el Release a medias si se creó, corregir y volver a etiquetar.
 
-### Comportamiento del actualizador (D31)
-- Botón **"Buscar actualizaciones"** en Configuración, más una revisión discreta 20 segundos después de abrir el programa: si hay versión nueva, la pestaña Configuración muestra "Versión nueva". Si no hay internet, no dice nada. **Nunca se instala sola.**
-- Al tocar "Instalar la versión X" se muestra qué va a pasar y se pide confirmar. **Nunca** se actualiza con una venta abierta (se revisa antes de empezar y otra vez antes de abrir el instalador).
+### Comportamiento del actualizador (D31, D32)
+- **Al abrir el programa** (3 segundos después) busca versión nueva y, si la hay, **se instala sola** con una pantalla de avance que tapa todo (D32). Si hay una venta recuperada de un apagón, no hay internet o algo falla, no instala y deja el aviso en Configuración.
+- **Con el programa ya abierto** revisa cada 6 horas y solo avisa: la pestaña Configuración muestra "Versión nueva" y en Configuración → Actualizaciones está el botón "Instalar la versión X", que explica qué va a pasar y pide confirmar. También está el botón **"Buscar actualizaciones"**.
+- **Nunca** se actualiza con una venta abierta (se revisa antes de empezar y otra vez antes de abrir el instalador).
 - Antes de descargar: respaldo `antes-de-actualizar` (se copia a la nube como los demás, D30).
 - La descarga se revisa contra la llave pública; un instalador sin la firma correcta no se instala.
 - El instalador corre en modo pasivo (solo una barra de avance), cierra el programa y lo vuelve a abrir actualizado.

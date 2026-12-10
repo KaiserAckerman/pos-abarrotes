@@ -7,7 +7,8 @@
   import SettingsScreen from "./lib/screens/SettingsScreen.svelte";
   import ProductsScreen from "./lib/screens/ProductsScreen.svelte";
   import CashScreen from "./lib/screens/CashScreen.svelte";
-  import { checkQuietlyAfterStart, updates } from "./lib/updates.svelte";
+  import UpdateOverlay from "./lib/components/UpdateOverlay.svelte";
+  import { startAutomaticUpdates, updates } from "./lib/updates.svelte";
 
   type ScreenId = "sale" | "products" | "cash" | "printing" | "reports" | "settings";
 
@@ -55,9 +56,9 @@
 
   onMount(() => {
     refreshStatus();
-    // Revisión discreta de actualizaciones (D31): si hay versión nueva, la
-    // pestaña Configuración lo dice. Nunca se instala sola.
-    checkQuietlyAfterStart();
+    // Actualizaciones (D32): al abrir se instalan solas si no hay venta en
+    // curso; con el programa abierto solo se avisa en Configuración.
+    startAutomaticUpdates();
   });
 </script>
 
@@ -109,6 +110,8 @@
     {/if}
   </main>
 </div>
+
+<UpdateOverlay />
 
 <style>
   .shell {

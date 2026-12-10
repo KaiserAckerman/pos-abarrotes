@@ -1,10 +1,10 @@
 <script lang="ts">
-  // Sección "Actualizaciones" de Configuración (etapa 1.8, D31): buscar una
-  // versión nueva e instalarla con confirmación. Rust no deja instalar con
-  // una venta en curso y hace un respaldo antes.
+  // Sección "Actualizaciones" de Configuración (etapa 1.8, D31 y D32). Al
+  // abrir el programa la versión nueva se instala sola; si el programa ya
+  // estaba abierto, aquí aparece el aviso y el botón para instalarla. Rust no
+  // deja instalar con una venta en curso y hace un respaldo antes.
   import Icon from "./Icon.svelte";
-  import { updateInstall, type UpdateProgress } from "../api";
-  import { checkForUpdates, updates } from "../updates.svelte";
+  import { checkForUpdates, installUpdate, updates } from "../updates.svelte";
 
   let { currentVersion }: { currentVersion: string } = $props();
 
@@ -12,12 +12,7 @@
   let error = $state<string | null>(null);
   /** true después de una búsqueda hecha con el botón (para decir "ya tienes la más nueva"). */
   let checkedByHand = $state(false);
-
-  // Instalar: diálogo de confirmación y luego avance.
   let confirming = $state(false);
-  let installing = $state(false);
-  let progress = $state<UpdateProgress | null>(null);
-  let installError = $state<string | null>(null);
 
   let available = $derived(updates.last?.available ?? null);
 
@@ -34,28 +29,9 @@
     }
   }
 
-  function askInstall() {
-    confirming = true;
-    installError = null;
-    progress = null;
-  }
-
-  async function install() {
-    installing = true;
-    installError = null;
-    try {
-      await updateInstall((p) => (progress = p));
-    } catch (e) {
-      installError = String(e);
-      progress = null;
-    } finally {
-      installing = false;
-    }
-  }
-
-  function percent(p: UpdateProgress): number | null {
-    if (p.stage !== "download" || !p.total) return null;
-    return Math.min(100, Math.round((p.downloaded / p.total) * 100));
+  function install() {
+    confirming = false;
+    installUpdate(false);
   }
 
   /** "9 de diciembre de 2026" en la hora de la PC. */
@@ -67,8 +43,8 @@
 
 <h2>Actualizaciones</h2>
 <p class="hint">
-  Cuando hay una versión nueva del programa, aquí se puede instalar. Antes se guarda un respaldo, y no se puede
-  actualizar a media venta. Hace falta internet.
+  Al abrir el programa, si hay una versión nueva, se instala sola. Si el programa ya estaba abierto, aquí aparece el
+  aviso para instalarla. Antes se guarda un respaldo, y nunca se actualiza a media venta. Hace falta internet.
 </p>
 
 {#if available}
@@ -85,7 +61,7 @@
       <div class="notes">{available.notes}</div>
     {/if}
     <div class="actions">
-      <button class="btn btn-primary" onclick={askInstall}>
+      <button class="btn btn-primary" onclick={() => (confirming = true)}>
         <Icon name="download-simple" />
         Instalar la versión {available.version}
       </button>
@@ -98,10 +74,10 @@
   </div>
 {/if}
 
-{#if error}
+{#if error || updates.installError}
   <div class="infobar" role="alert">
     <Icon name="warning" />
-    <span>{error}</span>
+    <span>{error ?? updates.installError}</span>
   </div>
 {/if}
 
@@ -117,43 +93,21 @@
 {#if confirming && available}
   <div class="overlay">
     <div class="dialog confirm" role="alertdialog" aria-modal="true" aria-labelledby="update-title">
-      {#if !installing && !progress}
-        <h2 id="update-title" class="plain"><Icon name="download-simple" />Instalar la versión {available.version}</h2>
-        <p>Esto es lo que va a pasar:</p>
-        <ol>
-          <li>Se guarda un respaldo de toda la información.</li>
-          <li>Se descarga la versión nueva. Puede tardar unos minutos.</li>
-          <li>El programa se cierra solo y se vuelve a abrir ya actualizado.</li>
-        </ol>
-        <p>Los productos, ventas y cortes no se pierden.</p>
-        {#if installError}
-          <div class="infobar" role="alert">
-            <Icon name="warning" />
-            <span>{installError}</span>
-          </div>
-        {/if}
-        <div class="dialog-actions">
-          <button class="btn" onclick={() => (confirming = false)}><Icon name="arrow-left" />No, después</button>
-          <button class="btn btn-primary" onclick={install}>
-            <Icon name="download-simple" />
-            {installError ? "Intentar otra vez" : "Sí, instalar ahora"}
-          </button>
-        </div>
-      {:else}
-        <h2 id="update-title" class="plain"><Icon name="arrows-clockwise" />Actualizando el programa</h2>
-        {#if !progress || progress.stage === "backup"}
-          <p>Guardando un respaldo…</p>
-        {:else if progress.stage === "download"}
-          {@const pct = percent(progress)}
-          <p>Descargando la versión nueva{pct !== null ? `: ${pct} %` : "…"}</p>
-          <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={pct ?? undefined}>
-            <div class="fill" style:width="{pct ?? 5}%"></div>
-          </div>
-        {:else}
-          <p>Listo. El programa se va a cerrar y se volverá a abrir solo en unos segundos. No apagues la computadora.</p>
-        {/if}
-        <p class="hint">No cierres el programa mientras tanto.</p>
-      {/if}
+      <h2 id="update-title" class="plain"><Icon name="download-simple" />Instalar la versión {available.version}</h2>
+      <p>Esto es lo que va a pasar:</p>
+      <ol>
+        <li>Se guarda un respaldo de toda la información.</li>
+        <li>Se descarga la versión nueva. Puede tardar unos minutos.</li>
+        <li>El programa se cierra solo y se vuelve a abrir ya actualizado.</li>
+      </ol>
+      <p>Los productos, ventas y cortes no se pierden.</p>
+      <div class="dialog-actions">
+        <button class="btn" onclick={() => (confirming = false)}><Icon name="arrow-left" />No, después</button>
+        <button class="btn btn-primary" onclick={install}>
+          <Icon name="download-simple" />
+          Sí, instalar ahora
+        </button>
+      </div>
     </div>
   </div>
 {/if}
@@ -221,16 +175,5 @@
   }
   .confirm .dialog-actions {
     margin-top: var(--space-4);
-  }
-  .bar {
-    height: 16px;
-    border-radius: var(--radius-control);
-    background: var(--color-muted);
-    overflow: hidden;
-  }
-  .fill {
-    height: 100%;
-    background: var(--color-primary);
-    transition: width 0.2s;
   }
 </style>
