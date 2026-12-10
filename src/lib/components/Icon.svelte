@@ -51,6 +51,13 @@
   import arrowRight from "@phosphor-icons/core/assets/regular/arrow-right.svg?raw";
   import arrowClockwise from "@phosphor-icons/core/assets/regular/arrow-clockwise.svg?raw";
   import user from "@phosphor-icons/core/assets/regular/user.svg?raw";
+  import arrowsOut from "@phosphor-icons/core/assets/regular/arrows-out.svg?raw";
+  import magnifyingGlassPlus from "@phosphor-icons/core/assets/regular/magnifying-glass-plus.svg?raw";
+  import magnifyingGlassMinus from "@phosphor-icons/core/assets/regular/magnifying-glass-minus.svg?raw";
+  import crosshairSimple from "@phosphor-icons/core/assets/regular/crosshair-simple.svg?raw";
+  import palette from "@phosphor-icons/core/assets/regular/palette.svg?raw";
+  import caretLeft from "@phosphor-icons/core/assets/regular/caret-left.svg?raw";
+  import caretRight from "@phosphor-icons/core/assets/regular/caret-right.svg?raw";
 
   const icons = {
     "shopping-cart": shoppingCart,
@@ -103,6 +110,13 @@
     "arrow-right": arrowRight,
     "arrow-clockwise": arrowClockwise,
     user,
+    "arrows-out": arrowsOut,
+    "magnifying-glass-plus": magnifyingGlassPlus,
+    "magnifying-glass-minus": magnifyingGlassMinus,
+    "crosshair-simple": crosshairSimple,
+    palette,
+    "caret-left": caretLeft,
+    "caret-right": caretRight,
   } as const;
 
   export type IconName = keyof typeof icons;
