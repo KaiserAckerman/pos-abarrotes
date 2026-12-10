@@ -122,19 +122,13 @@ pub fn run() {
             commands::backup_restore,
             commands::update_check,
             commands::update_install,
-            commands::feature_set,
-            commands::whatsapp_open,
+            commands::whatsapp_show,
+            commands::whatsapp_hide,
+            commands::whatsapp_reload,
             commands::print_files,
             commands::print_file_open,
             commands::print_folder_open,
         ])
-        // La ventana de WhatsApp se esconde al cerrarla (no se cierra), así
-        // que al cerrar la ventana principal se cierra todo el programa.
-        .on_window_event(|window, event| {
-            if window.label() == "main" && matches!(event, tauri::WindowEvent::Destroyed) {
-                window.app_handle().exit(0);
-            }
-        })
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar el programa");
 }

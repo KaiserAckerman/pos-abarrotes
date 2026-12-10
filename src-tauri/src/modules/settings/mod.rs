@@ -18,20 +18,7 @@ pub fn features(conn: &Connection) -> AppResult<BTreeMap<String, bool>> {
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
-/// Enciende o apaga un módulo opcional (Configuración → Módulos). Solo
-/// acepta módulos que ya existen en `settings` (sembrados en 0002).
-pub fn set_feature(conn: &Connection, key: &str, on: bool) -> AppResult<()> {
-    let changed = conn.execute(
-        "UPDATE settings SET value = ?2 WHERE key = 'feature.' || ?1",
-        rusqlite::params![key, if on { "true" } else { "false" }],
-    )?;
-    if changed == 0 {
-        return Err(crate::error::AppError::User("Ese módulo no existe.".into()));
-    }
-    Ok(())
-}
-
-/// Navegador que dice ser la ventana de WhatsApp (`whatsapp.user_agent`).
+/// Navegador que dice ser la pestaña de WhatsApp (`whatsapp.user_agent`).
 /// Vacío = el del navegador interno, que WhatsApp Web acepta. Solo se toca
 /// por soporte si algún día lo rechaza.
 pub fn whatsapp_user_agent(conn: &Connection) -> AppResult<Option<String>> {
@@ -77,18 +64,17 @@ mod tests {
     fn features_start_turned_off() {
         let conn = open_in_memory();
         let f = features(&conn).unwrap();
-        assert_eq!(f.get("printing"), Some(&false));
         assert_eq!(f.get("mercadopago"), Some(&false));
+        assert_eq!(f.get("reports"), Some(&false));
     }
 
     #[test]
-    fn set_feature_enciende_y_rechaza_desconocidos() {
+    fn printing_y_whatsapp_siempre_encendidos() {
+        // Migración 0006 (D36).
         let conn = open_in_memory();
-        set_feature(&conn, "printing", true).unwrap();
-        assert_eq!(features(&conn).unwrap().get("printing"), Some(&true));
-        set_feature(&conn, "printing", false).unwrap();
-        assert_eq!(features(&conn).unwrap().get("printing"), Some(&false));
-        assert!(set_feature(&conn, "inventado", true).is_err());
+        let f = features(&conn).unwrap();
+        assert_eq!(f.get("printing"), Some(&true));
+        assert_eq!(f.get("whatsapp"), Some(&true));
         assert_eq!(whatsapp_user_agent(&conn).unwrap(), None);
     }
 

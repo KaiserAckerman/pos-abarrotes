@@ -44,8 +44,8 @@ Aplicación de escritorio **offline-first** para Windows, hecha con **Tauri 2**:
 3. **Dinero en centavos (`i64`).** Nunca `f32`/`f64` para importes.
 4. **Transacciones.** Cerrar una venta (venta + partidas + pagos + movimientos de inventario) ocurre en una sola transacción de SQLite.
 5. **Nada se borra físicamente** en ventas, pagos ni movimientos de inventario. Se usan estados (`cancelled`) y movimientos de ajuste.
-6. **Feature flags.** Cada módulo opcional (impresiones, WhatsApp, Mercado Pago, granel, fiado, tickets…) se activa en `settings`. Si está apagado, su pestaña no aparece y su código no corre.
-7. **Seguridad de webviews.** El webview de WhatsApp Web carga contenido remoto: **no** debe tener acceso a los comandos de Tauri. Las capabilities de Tauri 2 se asignan solo a la ventana principal.
+6. **Feature flags.** Cada módulo opcional (Mercado Pago, granel, fiado, tickets…) se activa en `settings`; Impresiones y WhatsApp siempre están (D36). Si está apagado, su pestaña no aparece y su código no corre.
+7. **Seguridad de webviews.** El webview de WhatsApp Web carga contenido remoto: **no** debe tener acceso a los comandos de Tauri. Las capabilities de Tauri 2 se asignan solo al navegador de la interfaz (`webviews: ["main"]`), no a la ventana, porque WhatsApp vive en la misma ventana (D36).
 8. **Secretos fuera de la base de datos.** El token de Mercado Pago se guarda en el Administrador de credenciales de Windows (crate `keyring`), no en SQLite ni en archivos de texto.
 9. **Migraciones automáticas y no destructivas**, con un respaldo antes de aplicarlas.
 10. **Ligero:** evitar librerías grandes de UI. Componentes propios y sencillos, sin animaciones costosas.
@@ -96,7 +96,7 @@ pos-abarrotes/
 | `sales` | Venta en curso (copiada a la base en cada cambio, D24), cálculo de totales, cobro y cierre en una transacción, caja del día (D25), ventas del día y cancelación de ventas cobradas (`history`, D27), fondo, entradas/salidas de efectivo y corte de caja (`closing`, D28) |
 | `printing` | Carpeta de impresiones y lista de sus archivos (hecho, D35). Pendiente: listar impresoras, imprimir PDF/imágenes, contar páginas, limpieza de archivos viejos |
 | `scanner` | Escanear a PDF desde la multifuncional (WIA o NAPS2) |
-| `whatsapp` | Abrir WhatsApp Web en su propia ventana sin permisos y guardar sus descargas en la carpeta de impresiones (hecho, D35) |
+| `whatsapp` | WhatsApp Web como pestaña (segundo navegador dentro de la ventana principal, sin permisos) y sus descargas a la carpeta de impresiones (hecho, D35 y D36) |
 | `mercadopago` | Crear órdenes en la terminal, consultar su estado, cancelar, reembolsar |
 | `backup` | Respaldo diario, al cerrar caja, antes de migrar o cargar el catálogo y a mano; copia a la carpeta de Google Drive, retención y restaurar (D30) |
 | `updates` | Buscar versión nueva en GitHub Releases, respaldo antes de actualizar, descarga con firma revisada e instalador (D31) |

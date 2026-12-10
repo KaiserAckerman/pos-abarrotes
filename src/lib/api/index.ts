@@ -520,13 +520,6 @@ export function updateInstall(onProgress: (p: UpdateProgress) => void): Promise<
   return invoke<void>("update_install", { onProgress: channel });
 }
 
-// --- Módulos (Configuración) ---
-
-/** Enciende o apaga un módulo opcional. Devuelve cómo quedaron todos. */
-export function featureSet(key: string, on: boolean): Promise<Record<string, boolean>> {
-  return invoke<Record<string, boolean>>("feature_set", { key, on });
-}
-
 // --- Impresiones y WhatsApp Web (fase 2, D35) ---
 
 /** Evento que manda Rust cuando llega un archivo desde WhatsApp (trae su nombre). */
@@ -547,9 +540,22 @@ export interface PrintFolder {
   files: PrintFile[];
 }
 
-/** Muestra la ventana de WhatsApp Web (la crea la primera vez). */
-export function whatsappOpen(): Promise<void> {
-  return invoke<void>("whatsapp_open");
+/**
+ * Muestra la pestaña WhatsApp en ese lugar de la pantalla (píxeles desde la
+ * esquina de arriba a la izquierda). La primera vez crea su navegador.
+ */
+export function whatsappShow(x: number, y: number, width: number, height: number): Promise<void> {
+  return invoke<void>("whatsapp_show", { x, y, width, height });
+}
+
+/** Esconde WhatsApp al cambiar de pestaña (sigue cargado). */
+export function whatsappHide(): Promise<void> {
+  return invoke<void>("whatsapp_hide");
+}
+
+/** Vuelve a abrir la página de WhatsApp, por si se trabó. */
+export function whatsappReload(): Promise<void> {
+  return invoke<void>("whatsapp_reload");
 }
 
 /** Archivos de la carpeta de impresiones, los más nuevos primero. */
