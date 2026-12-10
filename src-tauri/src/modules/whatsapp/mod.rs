@@ -30,7 +30,9 @@ use std::sync::Mutex;
 use tauri::webview::{DownloadEvent, NewWindowResponse, Webview, WebviewBuilder};
 use tauri::{AppHandle, Emitter, EventTarget, LogicalPosition, LogicalSize, Manager, Url, WebviewUrl};
 
+use crate::db::Db;
 use crate::error::{AppError, AppResult};
+use crate::modules::printing::jobs::{self, Sender};
 
 /// Etiqueta del navegador de WhatsApp. No aparece en `capabilities/`.
 pub const LABEL: &str = "whatsapp";
@@ -44,11 +46,44 @@ const HOME: &str = "https://web.whatsapp.com/";
 /// del archivo (o vacío si no se supo, como en Mac).
 pub const FILE_ARRIVED_EVENT: &str = "print-file-arrived";
 
-/// Descargas que empezaron y no han terminado: dirección → archivo donde
-/// se está guardando. Sirve para no dar el mismo nombre a dos descargas y
-/// para saber el nombre al terminar (en Mac no lo dice).
+/// Descargas que empezaron y no han terminado, por dirección. Sirve para no
+/// dar el mismo nombre a dos descargas, para saber el nombre al terminar
+/// (en Mac no lo dice) y para guardar de qué chat vino (D38).
 #[derive(Default)]
-pub struct Downloads(Mutex<HashMap<String, PathBuf>>);
+pub struct Downloads(Mutex<HashMap<String, PendingDownload>>);
+
+pub struct PendingDownload {
+    /// Archivo donde se está guardando.
+    path: PathBuf,
+    /// Chat que estaba abierto, cuando el script lo responde.
+    sender: Option<Sender>,
+}
+
+/// Lee el chat abierto en WhatsApp Web: el nombre que se ve arriba del chat
+/// y el identificador de algún mensaje (trae el número en los chats de una
+/// persona). Si WhatsApp cambia su página y no encuentra nada, regresa
+/// `null` y el archivo llega igual, sin chat.
+const CHAT_SCRIPT: &str = r#"(function () {
+  try {
+    var main = document.querySelector('#main');
+    if (!main) return null;
+    var name = null;
+    var header = main.querySelector('header');
+    if (header) {
+      var el = header.querySelector('span[dir="auto"][title]') || header.querySelector('span[dir="auto"]');
+      if (el) name = (el.getAttribute('title') || el.textContent || '').trim() || null;
+    }
+    var jid = null;
+    var msgs = main.querySelectorAll('[data-id*="@"]');
+    for (var i = 0; i < msgs.length && !jid; i++) {
+      var m = (msgs[i].getAttribute('data-id') || '').match(/(\d+@(?:c\.us|s\.whatsapp\.net|g\.us|lid))/);
+      if (m) jid = m[1];
+    }
+    return { name: name, jid: jid };
+  } catch (e) {
+    return null;
+  }
+})()"#;
 
 /// ¿La dirección es de WhatsApp? Solo esas páginas se abren en la pestaña.
 pub fn is_whatsapp(url: &Url) -> bool {
@@ -108,7 +143,7 @@ pub fn ensure(app: &AppHandle, print_dir: PathBuf, user_agent: Option<String>) -
             open_outside(&url);
             NewWindowResponse::Deny
         })
-        .on_download(move |_webview, event| on_download(&download_app, &print_dir, event));
+        .on_download(move |webview, event| on_download(&download_app, &webview, &print_dir, event));
     if let Some(ua) = user_agent.filter(|ua| !ua.trim().is_empty()) {
         builder = builder.user_agent(ua.trim());
     }
@@ -157,7 +192,18 @@ fn notify(app: &AppHandle, name: String) {
     }
 }
 
-fn on_download(app: &AppHandle, print_dir: &std::path::Path, event: DownloadEvent<'_>) -> bool {
+/// Anota en `print_jobs` los archivos que llegaron, con su chat.
+fn record(app: &AppHandle, names: &[String], sender: &Sender) {
+    let db = app.state::<Db>();
+    let Ok(conn) = db.conn.lock() else { return };
+    for name in names {
+        if let Err(e) = jobs::record_whatsapp(&conn, name, sender) {
+            tracing::warn!(error = ?e, "no se pudo anotar el archivo que llegó");
+        }
+    }
+}
+
+fn on_download(app: &AppHandle, webview: &Webview, print_dir: &std::path::Path, event: DownloadEvent<'_>) -> bool {
     let downloads = app.state::<Downloads>();
     let Ok(mut pending) = downloads.0.lock() else {
         return false;
@@ -175,10 +221,39 @@ fn on_download(app: &AppHandle, print_dir: &std::path::Path, event: DownloadEven
                 tracing::error!(error = ?e, "no se pudo crear la carpeta de impresiones");
                 return false;
             }
-            let path = crate::modules::printing::unique_path(print_dir, &suggested, |p| pending.values().any(|v| v == p));
+            let path =
+                crate::modules::printing::unique_path(print_dir, &suggested, |p| pending.values().any(|v| v.path == p));
             tracing::info!(file = %path.display(), "descarga de WhatsApp");
             *destination = path.clone();
-            pending.insert(url.to_string(), path);
+            let key = url.to_string();
+            pending.insert(key.clone(), PendingDownload { path: path.clone(), sender: None });
+            drop(pending);
+
+            // De qué chat viene (D38). La respuesta llega después; si la
+            // descarga ya terminó, se completa el renglón.
+            let app = app.clone();
+            let file_name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+            let asked = webview.eval_with_callback(CHAT_SCRIPT, move |json| {
+                let sender = jobs::sender_from_script(&json);
+                if sender.is_empty() {
+                    return;
+                }
+                let downloads = app.state::<Downloads>();
+                if let Ok(mut pending) = downloads.0.lock() {
+                    if let Some(p) = pending.get_mut(&key) {
+                        p.sender = Some(sender);
+                        return;
+                    }
+                }
+                let db = app.state::<Db>();
+                if let Ok(conn) = db.conn.lock() {
+                    let _ = jobs::fill_sender(&conn, &file_name, &sender);
+                }
+                notify(&app, String::new());
+            });
+            if let Err(e) = asked {
+                tracing::warn!(error = ?e, "no se pudo leer el chat de la descarga");
+            }
             true
         }
         DownloadEvent::Finished { url, path, success } => {
@@ -188,7 +263,8 @@ fn on_download(app: &AppHandle, print_dir: &std::path::Path, event: DownloadEven
                 tracing::warn!(url = %url, "una descarga de WhatsApp no terminó");
                 return true;
             }
-            let Some(file) = path.or(reserved) else {
+            let sender = reserved.as_ref().and_then(|p| p.sender.clone()).unwrap_or_default();
+            let Some(file) = path.or(reserved.map(|p| p.path)) else {
                 notify(app, String::new());
                 return true;
             };
@@ -199,14 +275,19 @@ fn on_download(app: &AppHandle, print_dir: &std::path::Path, event: DownloadEven
                 let app = app.clone();
                 let dir = print_dir.to_path_buf();
                 std::thread::spawn(move || match crate::modules::printing::extract_zip(&dir, &file) {
-                    Ok(names) if !names.is_empty() => names.into_iter().for_each(|n| notify(&app, n)),
+                    Ok(names) if !names.is_empty() => {
+                        record(&app, &names, &sender);
+                        names.into_iter().for_each(|n| notify(&app, n));
+                    }
                     Ok(_) => notify(&app, name),
                     Err(e) => {
                         tracing::warn!(error = ?e, "no se pudo abrir el .zip de WhatsApp");
+                        record(&app, std::slice::from_ref(&name), &sender);
                         notify(&app, name);
                     }
                 });
             } else {
+                record(app, std::slice::from_ref(&name), &sender);
                 notify(app, name);
             }
             true

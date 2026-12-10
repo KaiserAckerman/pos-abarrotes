@@ -527,12 +527,22 @@ export const PRINT_FILE_ARRIVED = "print-file-arrived";
 
 export type PrintFileKind = "pdf" | "image" | "word" | "excel" | "other";
 
+/** De qué chat llegó un archivo (D38). Cualquiera de los dos puede faltar. */
+export interface PrintSender {
+  /** Contacto como está guardado, o nombre del grupo. */
+  name: string | null;
+  /** Número con formato, como "+52 998 123 4567". */
+  phone: string | null;
+}
+
 export interface PrintFile {
   name: string;
   kind: PrintFileKind;
   bytes: number;
   /** Cuándo llegó (ISO 8601 UTC). */
   receivedAt: string;
+  /** De qué chat llegó, si se supo. */
+  sender: PrintSender | null;
 }
 
 export interface PrintFolder {

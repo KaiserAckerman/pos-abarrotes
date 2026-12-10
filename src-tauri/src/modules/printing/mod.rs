@@ -4,6 +4,8 @@
 //! D37) y los .zip de "Descargar todo", que se abren solos. El cobro viene
 //! después (ver `docs/ESTADO.md`).
 
+pub mod jobs;
+
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -57,6 +59,8 @@ pub struct PrintFile {
     pub bytes: u64,
     /// Cuándo llegó (ISO 8601 UTC).
     pub received_at: String,
+    /// De qué chat llegó, si se supo (D38).
+    pub sender: Option<jobs::Sender>,
 }
 
 /// Archivos de la carpeta de impresiones, los más nuevos primero. Las
@@ -88,6 +92,7 @@ pub fn list(dir: &Path) -> AppResult<Vec<PrintFile>> {
                 kind: kind_of(&name),
                 bytes: meta.len(),
                 received_at: iso_utc(modified),
+                sender: None,
                 name,
             },
         ));

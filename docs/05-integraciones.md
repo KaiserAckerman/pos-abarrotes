@@ -19,6 +19,8 @@
   - **PDF:** vista previa con pdf.js e impresión con el diálogo del navegador interno, una página por hoja (D37).
   - **Imágenes** (JPG/PNG): vista previa e impresión ajustada a la hoja, girando las acostadas (D37). Se eligen varios archivos y se imprimen juntos.
   - **.zip** de "Descargar todo" de WhatsApp: se abren solos y sus archivos quedan sueltos en la carpeta (D37).
+  - **Acomodar e imprimir** (D38): 1, 2, 4, 6 o 9 por hoja, completas o llenando su espacio, mover, girar y quitar, con vista previa; todo sale en un solo envío a la impresora.
+  - Cada archivo de WhatsApp guarda el chat del que llegó (nombre y número si se ve), leído de la página al descargar (D38).
   - **Word/Excel:** requieren Office o LibreOffice instalado para convertir o imprimir. Si no hay, el programa avisa y ofrece abrirlo con la aplicación predeterminada.
 - **Conteo de páginas** para ofrecer el botón "Agregar N impresiones a la venta", que agrega el servicio de impresión a la venta actual (liga `print_jobs` con `sale_items`).
 - **Limpieza automática** de archivos con más de 15 días (configurable), porque el disco es de 128 GB.

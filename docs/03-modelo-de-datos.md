@@ -141,6 +141,7 @@ Una venta puede tener **varios pagos** (efectivo + tarjeta, y más adelante fiad
 | copies | INTEGER | |
 | color | INTEGER | 0/1 |
 | received_at / printed_at | TEXT | |
+| sender_name / sender_phone | TEXT NULL | Chat de WhatsApp del que llegó (nombre y número con formato), si se supo (D38, migración 0007) |
 
 ### `draft_sale_lines` (venta en curso, tabla de trabajo)
 Copia del ticket que se está armando, para recuperarlo si se va la luz (D24). Se reescribe completa en cada cambio y se vacía al cobrar (en la misma transacción) o al cancelar. **Es la única tabla de ventas cuyos renglones sí se borran**, porque no es un registro: lo que se cobra queda en `sales` y `sale_items`.

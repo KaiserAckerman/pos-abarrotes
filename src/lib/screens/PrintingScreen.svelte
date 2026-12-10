@@ -1,12 +1,13 @@
 <script lang="ts">
-  // Pantalla Impresiones (fase 2, D35 a D37): los archivos que se descargan
+  // Pantalla Impresiones (fase 2, D35 a D38): los archivos que se descargan
   // en la pestaña WhatsApp (los .zip de "Descargar todo" ya llegan abiertos)
-  // con su miniatura, verlos en grande, elegir varios e imprimirlos juntos
-  // con el diálogo de impresión de Windows. Word, Excel y lo demás se
-  // imprimen con "Abrir". Cobrar las impresiones viene después.
-  import { onMount, tick } from "svelte";
+  // con su miniatura y el chat que los mandó, verlos en grande, elegir
+  // varios y "Acomodar e imprimir" (PrintLayoutDialog). Word, Excel y lo
+  // demás se imprimen con "Abrir". Cobrar las impresiones viene después.
+  import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import Icon, { type IconName } from "../components/Icon.svelte";
+  import PrintLayoutDialog from "../components/PrintLayoutDialog.svelte";
   import {
     PRINT_FILE_ARRIVED,
     printFileOpen,
@@ -16,16 +17,7 @@
     type PrintFileKind,
     type PrintFolder,
   } from "../api";
-  import {
-    bigView,
-    canPrint,
-    imagesReady,
-    preparePages,
-    release,
-    thumbnail,
-    type PrintProgress,
-    type Thumb,
-  } from "../printing";
+  import { bigView, canPrint, release, thumbnail, type Thumb } from "../printing";
 
   let { onWhatsapp }: { onWhatsapp: () => void } = $props();
 
@@ -55,10 +47,8 @@
   let viewPages = $state<string[]>([]);
   let viewError = $state<string | null>(null);
 
-  // Imprimir.
-  let printing = $state<PrintProgress | null>(null);
-  let printPages = $state<string[]>([]);
-  let printArea = $state<HTMLDivElement | null>(null);
+  /** Archivos que se están acomodando para imprimir. */
+  let layoutFiles = $state<PrintFile[] | null>(null);
 
   let shown = $derived(folder ? (showAll ? folder.files : folder.files.slice(0, SHOWN)) : []);
   let selectedFiles = $derived(folder ? folder.files.filter((f) => selected.includes(f.name)) : []);
@@ -95,7 +85,6 @@
     return () => {
       stop.then((unlisten) => unlisten());
       release(viewPages);
-      release(printPages);
     };
   });
 
@@ -146,37 +135,10 @@
     }
   }
 
-  /** Arma una hoja por foto o página y abre el diálogo de impresión. */
-  async function print(files: PrintFile[]) {
-    if (files.length === 0 || printing) return;
-    error = null;
-    printing = { done: 0, total: files.length };
-    try {
-      release(printPages);
-      printPages = await preparePages(files, (p) => (printing = p));
-      await tick();
-      if (printArea) {
-        // La hoja de impresión va directo en <body>: al imprimir se esconde
-        // todo lo demás (app.css).
-        document.body.appendChild(printArea);
-        await imagesReady(printArea);
-      }
-      printing = null;
-      await tick();
-      window.print();
-    } catch {
-      error = 'No se pudieron preparar los archivos para imprimir. Prueba con "Abrir".';
-    } finally {
-      printing = null;
-    }
-  }
-
-  /** Al cerrar el diálogo de impresión se liberan las hojas. */
-  function afterPrint() {
-    setTimeout(() => {
-      release(printPages);
-      printPages = [];
-    }, 500);
+  function print(files: PrintFile[]) {
+    if (files.length === 0) return;
+    if (viewing) closeView();
+    layoutFiles = files;
   }
 
   function sameDay(a: Date, b: Date): boolean {
@@ -214,8 +176,6 @@
     return `${kinds[f.kind].label}${sheets}, ${formatSize(f.bytes)}, llegó ${formatWhen(f.receivedAt)}`;
   }
 </script>
-
-<svelte:window onafterprint={afterPrint} />
 
 <section class="printing">
   <header>
@@ -292,6 +252,12 @@
                 {describe(f)}
                 {#if fresh.includes(f.name)}<strong class="new">Nuevo</strong>{/if}
               </span>
+              {#if f.sender}
+                <span class="sender">
+                  <Icon name="user" size={20} />
+                  De {[f.sender.name, f.sender.phone].filter(Boolean).join(", ")}
+                </span>
+              {/if}
               {#if !ok}
                 <span class="label">Este se imprime con "Abrir".</span>
               {/if}
@@ -330,7 +296,7 @@
       <Icon name="x" />
       Quitar selección
     </button>
-    <button class="btn btn-primary" disabled={printing !== null} onclick={() => print(selectedFiles)}>
+    <button class="btn btn-primary" onclick={() => print(selectedFiles)}>
       <Icon name="printer" />
       {selectedFiles.length === 1 ? "Imprimir 1 archivo" : `Imprimir ${selectedFiles.length} archivos`}
     </button>
@@ -343,7 +309,7 @@
       <div class="viewer-head">
         <h2 id="view-title">{viewing.name}</h2>
         <div class="actions">
-          <button class="btn btn-primary" disabled={printing !== null} onclick={() => viewing && print([viewing])}>
+          <button class="btn btn-primary" onclick={() => viewing && print([viewing])}>
             <Icon name="printer" />
             Imprimir este
           </button>
@@ -371,25 +337,8 @@
   </div>
 {/if}
 
-{#if printing}
-  <div class="overlay">
-    <div class="dialog" role="status">
-      <h2><Icon name="printer" />Preparando para imprimir…</h2>
-      <p>
-        Archivo {Math.min(printing.done + 1, printing.total)} de {printing.total}. Luego se abre la ventana para
-        elegir la impresora, las copias y el color.
-      </p>
-    </div>
-  </div>
-{/if}
-
-<!-- Hojas que se mandan a la impresora: una por foto o página de PDF. -->
-{#if printPages.length > 0}
-  <div class="print-area" bind:this={printArea}>
-    {#each printPages as url (url)}
-      <div class="print-sheet"><img src={url} alt="" /></div>
-    {/each}
-  </div>
+{#if layoutFiles}
+  <PrintLayoutDialog files={layoutFiles} onClose={() => (layoutFiles = null)} />
 {/if}
 
 <style>
@@ -532,6 +481,15 @@
   .name {
     font-size: var(--text-item);
     overflow-wrap: anywhere;
+  }
+  .sender {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-foreground);
+  }
+  .sender :global(.icon) {
+    color: var(--cat-impresiones);
   }
   .new {
     margin-left: var(--space-2);
