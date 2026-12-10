@@ -1,6 +1,6 @@
 [package]
 name = "pos-abarrotes"
-version = "0.1.0"
+version = "0.1.1"
 description = "Punto de venta de escritorio, offline-first"
 license = "MIT"
 edition = "2021"
