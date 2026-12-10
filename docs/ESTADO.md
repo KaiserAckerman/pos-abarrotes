@@ -3,7 +3,7 @@
 > Este archivo dice **en qué va el proyecto**. Se actualiza al final de cada sesión de trabajo, en el mismo PR (regla de `CLAUDE.md`). Las fases vienen de `01-vision-y-alcance.md`; la fase 1 se dividió en etapas para poder avanzar una por PR.
 
 **Última actualización:** 2026-12-10
-**Versión del código:** 0.3.0 más los arreglos del PR #26 (en `CHANGELOG.md` como "0.3.1 (sin publicar)"). Publicada: la 0.3.0 (Windows).
+**Versión del código:** 0.3.1 (PR #27). Publicada: la 0.3.0 (Windows); la 0.3.1 cuando se suba su etiqueta `v0.3.1`.
 **Etapa actual:** Fase 1, etapa **1.9 · Puesta en marcha**. La parte de código ya está (PR #18: peso de productos por kilo, plantilla de Excel, pantalla si la base no abre, guía `docs/puesta-en-marcha.md`, D34). El dueño del proyecto la probó y quedó bien; va en la versión 0.2.0 (PR #19). Falta hacerla en la tienda siguiendo esa guía y publicar la 1.0.0. La 1.8 se probó de verdad: la 0.1.1 se actualizó sola a la 0.1.2.
 
 **En paralelo: Fase 2 · Impresiones.** El dueño del proyecto decidió seguir desarrollando antes de la puesta en marcha. Primera parte hecha (PR #20 y #21, D35 y D36): pestaña WhatsApp dentro del programa, descargas a la carpeta de impresiones y pestaña Impresiones con la lista de archivos. En la primera prueba (PR #20, ventana aparte) WhatsApp se quedó en blanco; el PR #21 lo pasa a pestaña y corrige la causa probable. El dueño del proyecto lo probó y funciona. Segunda parte (PR #22, D37): miniaturas, ver en grande, elegir varios e imprimir, y .zip que se abren solos; probada y funciona. Tercera parte (PR #23, D38): de qué chat llegó cada archivo y "Acomodar e imprimir" (varias fotos por hoja); probada y funciona. Ajustes (PR #24, D39): completas o llenar, y color o blanco y negro, para todas o para una sola foto, y hoja en grande para acercar y recorrer la foto; probados y funcionan. Todo esto va en la versión 0.3.0 (PR #25).
@@ -59,8 +59,8 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 
 ## Siguientes pasos
 
-1. **Probar el PR #26:** en la Mac, la pestaña WhatsApp debe mostrar el código QR (no "actualiza Safari"); en la PC, `npm run tauri dev` debe seguir abriendo con los datos de siempre. La pantalla de "datos más nuevos" se prueba de verdad cuando haya una 0.3.1 publicada: instalar a mano la 0.3.1 sobre datos de una versión más nueva.
-2. **Publicar la 0.3.1** (versión con `node scripts/version.mjs 0.3.1`, fecha en el CHANGELOG, PR y etiqueta `v0.3.1`). La 0.3.0 ya se publicó (solo Windows; la de Mac falló porque GitHub no tenía máquinas Mac libres, se puede repetir con "Re-run failed jobs").
+1. **Publicar la 0.3.1:** después de fusionar el PR #27, subir la etiqueta (`git checkout main; git pull; git tag v0.3.1; git push origin v0.3.1`). Si falla solo la de Mac por falta de máquinas en GitHub, "Re-run failed jobs".
+2. **Probar la 0.3.1 en una Mac:** la pestaña WhatsApp debe mostrar el código QR (no "actualiza Safari"). No se pudo probar antes de publicar.
 3. **Siguiente parte de la fase 2:** marcar como impreso o descartar y limpiar archivos viejos (la carpeta crece); después cobrar impresiones desde la venta, que necesita los precios de copias e impresiones.
 4. **Probar en la tienda** la 0.3.0 con archivos reales de clientes y la impresora de la tienda (blanco y negro, varias por hoja).
 5. **Puesta en marcha en la tienda** con la lista de `docs/puesta-en-marcha.md`: fase 0 (ESU, RustDesk, Google Drive, lector), instalar desde el Release, quitar los productos de prueba, cargar el catálogo real (preparado fuera del repo con la plantilla), elegir la carpeta de respaldos y la prueba con los usuarios.
@@ -126,3 +126,4 @@ La lista completa de preguntas está en `07-decisiones-y-pendientes.md`.
 | 2026-12-10 | #24 | Fase 2.4: completas o llenar y color o blanco y negro, para todas o una sola foto; "Ver en grande" con tamaño, arrastrar, centrar y girar (D39). La 2.3 queda probada. |
 | 2026-12-10 | #25 | Versión 0.3.0 (WhatsApp e Impresiones: vista previa, varios a la vez, chat de cada archivo, Acomodar e imprimir), lista para la etiqueta `v0.3.0`. La 2.4 queda probada. |
 | 2026-12-10 | #26 | Si los datos son de una versión más nueva que el programa, la pantalla de aviso busca e instala la versión más reciente; prueba de restaurar respaldos viejos y nuevos; WhatsApp en Mac ya no pide actualizar Safari (D40). |
+| 2026-12-10 | #27 | Versión 0.3.1 (WhatsApp en Mac y la pantalla que instala la versión más reciente si los datos son más nuevos), lista para la etiqueta `v0.3.1`. |

@@ -2,7 +2,7 @@
 
 Notas de cada versión en español sencillo.
 
-## 0.3.1 (sin publicar)
+## 0.3.1 (2026-12-10)
 
 - Mac: WhatsApp ya no pide "actualizar Safari"; la pestaña WhatsApp abre normal.
 - Si se instala una versión más vieja del programa encima de una más nueva, ya no se queda sin abrir: busca la versión más reciente y se instala sola (si hay internet).
