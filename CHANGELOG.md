@@ -2,7 +2,7 @@
 
 Notas de cada versión en español sencillo.
 
-## 0.4.0 (sin publicar)
+## 0.4.0 (2026-12-11)
 
 - Impresiones: dos listas, **Por imprimir** y **Ya impresos o quitados**. Al terminar de imprimir, el programa pregunta "¿Salieron bien las hojas?" y, si sí, los archivos pasan a "Ya impresos".
 - Impresiones: cada archivo tiene "Ya se imprimió" y "Quitar" (con "Deshacer"). Los de "Ya impresos o quitados" se pueden regresar a "Por imprimir". También se pueden quitar varios elegidos a la vez.
