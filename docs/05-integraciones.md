@@ -25,7 +25,8 @@
   - Cada archivo de WhatsApp guarda el chat del que llegó (nombre y número si se ve), leído de la página al descargar (D38).
   - **Word/Excel:** requieren Office o LibreOffice instalado para convertir o imprimir. Si no hay, el programa avisa y ofrece abrirlo con la aplicación predeterminada.
 - **Conteo de páginas** para ofrecer el botón "Agregar N impresiones a la venta", que agrega el servicio de impresión a la venta actual (liga `print_jobs` con `sale_items`).
-- **Limpieza automática** de archivos con más de 15 días (configurable), porque el disco es de 128 GB.
+- **Bandeja** (D41): "Por imprimir" y "Ya impresos o quitados". Al terminar de imprimir se pregunta "¿Salieron bien las hojas?" y, si sí, los archivos pasan a "Ya impresos". Cada archivo también tiene "Ya se imprimió" y "Quitar" (con "Deshacer"), y los de la otra lista "Regresar a Por imprimir".
+- **Limpieza automática** (D41): los archivos impresos o quitados se borran de la carpeta 7 días después de marcarlos, y cualquier archivo a los 15 días de llegar, porque el disco es de 128 GB. Por ahora no se configura. El renglón de `print_jobs` se queda.
 - Fase futura (reservada): impresora térmica de tickets ESC/POS (crate `escpos`) y cajón de dinero conectado a ella.
 
 ## Escáner

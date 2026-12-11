@@ -50,7 +50,7 @@ Todos los usuarios de la tienda son **adultos mayores**, así que la usabilidad 
 | 0.5 Validación | Maqueta de la pantalla de venta probada con los usuarios reales. Prueba técnica: WhatsApp Web dentro de Tauri atrapando descargas | Pendiente |
 | 1. POS básico | Productos, escaneo, venta, cobro en efectivo, corte de caja, acceso directo sin usuarios, actualizaciones y respaldos automáticos | Pendiente |
 | 2. Impresiones | Pestaña de WhatsApp Web, bandeja "Por imprimir", vista previa, cobro de impresiones, escáner a PDF | Pendiente |
-| 3. Mercado Pago | Envío del cobro a la Point Smart 2, cierre automático de la venta, conciliación | Pendiente |
+| 3. Mercado Pago | Envío del cobro a la Point Smart 2, cierre automático de la venta, conciliación | Pendiente. Se hace al final, después de la fase 4 (D41) |
 | 4. Reportes | Ventas por periodo, productos más vendidos, márgenes, efectivo contra tarjeta | Pendiente |
 | 5. Módulos opcionales | Lo que salga de la plática con el dueño (ver ideas reservadas) | Sin definir |
 

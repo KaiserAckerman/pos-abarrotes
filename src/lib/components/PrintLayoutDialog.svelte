@@ -27,7 +27,19 @@
     type PrintProgress,
   } from "../printing";
 
-  let { files, onClose }: { files: PrintFile[]; onClose: () => void } = $props();
+  let {
+    files,
+    onClose,
+    onPrinted,
+  }: {
+    files: PrintFile[];
+    onClose: () => void;
+    /** "Sí, salieron bien": se marcan los archivos como impresos (D41). */
+    onPrinted: () => void;
+  } = $props();
+
+  /** Después de abrir el cuadro de impresión se pregunta si salió bien. */
+  let askPrinted = $state(false);
 
   /** Lo que se cambió solo en una foto. Lo que falta sale de lo de todas. */
   interface Adjust {
@@ -231,6 +243,7 @@
         await imagesReady(printArea);
       }
       window.print();
+      askPrinted = true;
     } finally {
       sending = false;
     }
@@ -524,6 +537,28 @@
     </div>
   </div>
 </div>
+
+{#if askPrinted}
+  <div class="overlay">
+    <div class="dialog ask" role="alertdialog" aria-modal="true" aria-labelledby="ask-title">
+      <h2 id="ask-title"><Icon name="printer" />¿Salieron bien las hojas?</h2>
+      <p>
+        Si ya salieron, {files.length === 1 ? "el archivo pasa" : `los ${files.length} archivos pasan`} a "Ya impresos"
+        y dejan de estar en "Por imprimir".
+      </p>
+      <div class="ask-actions">
+        <button class="btn" onclick={() => (askPrinted = false)}>
+          <Icon name="arrow-left" />
+          No, volver a acomodar
+        </button>
+        <button class="btn btn-primary" onclick={onPrinted}>
+          <Icon name="check" />
+          Sí, ya salieron
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
 
 <!-- Lo que se manda a la impresora: las mismas hojas, del tamaño de la hoja. -->
 {#if !progress && items.length > 0}
@@ -822,5 +857,24 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
+  }
+  .ask {
+    width: min(640px, 100%);
+  }
+  .ask h2 {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: 0;
+  }
+  .ask h2 :global(.icon),
+  .ask-actions .btn:not(.btn-primary) :global(.icon) {
+    color: var(--color-accent);
+  }
+  .ask-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: var(--space-gap);
   }
 </style>

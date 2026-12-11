@@ -2,11 +2,11 @@
 
 > Este archivo dice **en qué va el proyecto**. Se actualiza al final de cada sesión de trabajo, en el mismo PR (regla de `CLAUDE.md`). Las fases vienen de `01-vision-y-alcance.md`; la fase 1 se dividió en etapas para poder avanzar una por PR.
 
-**Última actualización:** 2026-12-10
-**Versión del código:** 0.3.1 (PR #27). Publicada: la 0.3.0 (Windows); la 0.3.1 cuando se suba su etiqueta `v0.3.1`.
+**Última actualización:** 2026-12-11
+**Versión del código:** 0.3.1 más la bandeja de impresiones (PR #28, en `CHANGELOG.md` como "0.4.0 (sin publicar)"). Publicada: la 0.3.1 (Windows y Mac).
 **Etapa actual:** Fase 1, etapa **1.9 · Puesta en marcha**. La parte de código ya está (PR #18: peso de productos por kilo, plantilla de Excel, pantalla si la base no abre, guía `docs/puesta-en-marcha.md`, D34). El dueño del proyecto la probó y quedó bien; va en la versión 0.2.0 (PR #19). Falta hacerla en la tienda siguiendo esa guía y publicar la 1.0.0. La 1.8 se probó de verdad: la 0.1.1 se actualizó sola a la 0.1.2.
 
-**En paralelo: Fase 2 · Impresiones.** El dueño del proyecto decidió seguir desarrollando antes de la puesta en marcha. Primera parte hecha (PR #20 y #21, D35 y D36): pestaña WhatsApp dentro del programa, descargas a la carpeta de impresiones y pestaña Impresiones con la lista de archivos. En la primera prueba (PR #20, ventana aparte) WhatsApp se quedó en blanco; el PR #21 lo pasa a pestaña y corrige la causa probable. El dueño del proyecto lo probó y funciona. Segunda parte (PR #22, D37): miniaturas, ver en grande, elegir varios e imprimir, y .zip que se abren solos; probada y funciona. Tercera parte (PR #23, D38): de qué chat llegó cada archivo y "Acomodar e imprimir" (varias fotos por hoja); probada y funciona. Ajustes (PR #24, D39): completas o llenar, y color o blanco y negro, para todas o para una sola foto, y hoja en grande para acercar y recorrer la foto; probados y funcionan. Todo esto va en la versión 0.3.0 (PR #25).
+**En paralelo: Fase 2 · Impresiones.** El dueño del proyecto decidió seguir desarrollando antes de la puesta en marcha. Primera parte hecha (PR #20 y #21, D35 y D36): pestaña WhatsApp dentro del programa, descargas a la carpeta de impresiones y pestaña Impresiones con la lista de archivos. En la primera prueba (PR #20, ventana aparte) WhatsApp se quedó en blanco; el PR #21 lo pasa a pestaña y corrige la causa probable. El dueño del proyecto lo probó y funciona. Segunda parte (PR #22, D37): miniaturas, ver en grande, elegir varios e imprimir, y .zip que se abren solos; probada y funciona. Tercera parte (PR #23, D38): de qué chat llegó cada archivo y "Acomodar e imprimir" (varias fotos por hoja); probada y funciona. Ajustes (PR #24, D39): completas o llenar, y color o blanco y negro, para todas o para una sola foto, y hoja en grande para acercar y recorrer la foto; probados y funcionan. Todo esto va en la versión 0.3.0 (PR #25). Siguiente: bandeja "Por imprimir" (PR #28, D41); después escáner y cobro de impresiones, luego Reportes y al final Mercado Pago.
 
 ## Fases y etapas
 
@@ -41,12 +41,14 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 - [x] **2.2 Vista previa e imprimir varios.** Miniaturas de fotos y de la primera hoja de los PDF (con número de hojas), "Ver" en grande, elegir varios o "Elegir los de hoy" y "Imprimir N archivos": una hoja por foto o página, ajustada, girando las acostadas, con el diálogo de impresión del navegador interno (pdf.js, `print_file_bytes`, D37). Los .zip de "Descargar todo" se abren solos. (PR #22) Probado en Windows.
 - [x] **2.3 Chat de cada archivo y Acomodar e imprimir.** Al descargar se lee el chat abierto en WhatsApp (nombre y número) y se guarda en `print_jobs` (migración 0007); Impresiones dice "De Juan Pérez, +52 998 123 4567". "Imprimir" abre Acomodar e imprimir: 1, 2, 4, 6 o 9 por hoja, completas o llenando el espacio, mover antes o después, girar y quitar, con vista previa de las hojas y un solo envío (D38). (PR #23) Probado en Windows.
 - [x] **2.4 Ajustes de Acomodar e imprimir.** "Cómo se ven" y la nueva "Impresión" (a color o blanco y negro, con vista previa en gris y aviso en cada hoja) cambian todas las fotos, o solo la elegida si hay una. Botón "Ver en grande" en cada hoja: tamaño de la foto entre completa y llenar (y más cerca), arrastrar para escoger qué parte se corta, centrar y girar (D39). (PR #24) Probado en Windows.
-- [ ] Bandeja "Por imprimir": marcar como impreso o descartar (columna `status` de `print_jobs`), limpieza de archivos viejos.
+- [~] **2.5 Bandeja "Por imprimir".** Listas "Por imprimir" y "Ya impresos o quitados", "¿Salieron bien las hojas?" al terminar de imprimir, "Ya se imprimió", "Quitar" con "Deshacer" y "Regresar a Por imprimir" (`print_mark`). Los archivos impresos o quitados se borran de la carpeta a los 7 días y cualquiera a los 15 (`cleanup_print_folder`, migración 0008) (D41). (PR #28) Falta la prueba en Windows.
+- [ ] Escáner a PDF (pendiente decidir WIA o NAPS2). Sigue después de la 2.5.
 - [ ] Tamaños fijos de foto (infantil, credencial, postal) en Acomodar e imprimir, si el dueño los usa.
 - [ ] Cobro de impresiones en la venta. *Bloqueada por la pregunta de precios.*
-- [ ] Escáner a PDF (pendiente decidir WIA o NAPS2).
 
-### Fase 3 · Mercado Pago
+> Orden acordado (D41): termina la fase 2, luego la fase 4 (Reportes) y al final la fase 3 (Mercado Pago).
+
+### Fase 3 · Mercado Pago (se hace al final)
 - [ ] Enviar el cobro a la terminal Point por la API de Orders, consultando el estado (sin webhooks).
 - [ ] Cierre automático de la venta al aprobarse el pago; "Tarjeta (manual)" si no hay internet.
 - [ ] Conciliación.
@@ -59,15 +61,16 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 
 ## Siguientes pasos
 
-1. **Publicar la 0.3.1:** después de fusionar el PR #27, subir la etiqueta (`git checkout main; git pull; git tag v0.3.1; git push origin v0.3.1`). Si falla solo la de Mac por falta de máquinas en GitHub, "Re-run failed jobs".
-2. **Probar la 0.3.1 en una Mac:** la pestaña WhatsApp debe mostrar el código QR (no "actualiza Safari"). No se pudo probar antes de publicar.
-3. **Siguiente parte de la fase 2:** marcar como impreso o descartar y limpiar archivos viejos (la carpeta crece); después cobrar impresiones desde la venta, que necesita los precios de copias e impresiones.
-4. **Probar en la tienda** la 0.3.0 con archivos reales de clientes y la impresora de la tienda (blanco y negro, varias por hoja).
-5. **Puesta en marcha en la tienda** con la lista de `docs/puesta-en-marcha.md`: fase 0 (ESU, RustDesk, Google Drive, lector), instalar desde el Release, quitar los productos de prueba, cargar el catálogo real (preparado fuera del repo con la plantilla), elegir la carpeta de respaldos y la prueba con los usuarios.
-6. **Versión 1.0.0** cuando la prueba en la tienda salga bien. Con eso se cierra la fase 1.
-7. **Preguntar al dueño:** precios de los servicios (Copia, Impresión, Escaneo; hoy "Sin precio" y con total $0 no se puede cobrar) y cómo hace hoy el corte (fondo, si saca dinero, qué anota; el programa ya lo permite como opcional, D28).
-8. En paralelo, fuera del código: la decisión de tú o usted (los textos están en tú).
-9. Pendientes menores: el corte no imprime nada (D12). Ver cortes de más de 10 días atrás queda para Reportes (fase 4). La carpeta en la nube no tiene selector de carpetas. Restaurar no muestra cuántas ventas o productos trae el respaldo antes de confirmar. Cuando todas las versiones publicadas estén firmadas con la CLI actual, se puede encender `requireSignedVersion` del actualizador (protege contra regresar a una versión vieja). "Ventas de hoy" todavía suma los kilos como artículos (en la venta en curso ya cuentan como uno). Las etiquetas de báscula con código de barras (precio o peso dentro del código) no se leen.
+1. **Probar la 2.5 en Windows** (PR #28): imprimir varios y contestar "Sí, ya salieron"; "Quitar" y "Deshacer"; ver "Ya impresos o quitados" y "Regresar a Por imprimir". La limpieza se nota a los 7 días (o se prueba cambiando la fecha de un archivo).
+2. **Escáner (2.6):** decidir WIA directo desde Rust o NAPS2 por línea de comandos, botón "Escanear" que deja un PDF en la carpeta de impresiones (aparece en "Por imprimir"). Probar con la multifuncional de la tienda.
+3. **Cobro de impresiones (2.7):** "Agregar N impresiones a la venta" desde la bandeja (liga `print_jobs` con `sale_items`, estado `charged`). Necesita los precios (ya se pidieron al dueño).
+4. **Reportes (fase 4)** y al final **Mercado Pago (fase 3)** (D41). La 0.3.1 ya se publicó (Windows y Mac) y WhatsApp en Mac funciona.
+5. **Probar en la tienda** la 0.3.0 con archivos reales de clientes y la impresora de la tienda (blanco y negro, varias por hoja).
+6. **Puesta en marcha en la tienda** con la lista de `docs/puesta-en-marcha.md`: fase 0 (ESU, RustDesk, Google Drive, lector), instalar desde el Release, quitar los productos de prueba, cargar el catálogo real (preparado fuera del repo con la plantilla), elegir la carpeta de respaldos y la prueba con los usuarios.
+7. **Versión 1.0.0** cuando la prueba en la tienda salga bien. Con eso se cierra la fase 1.
+8. **Preguntar al dueño:** precios de los servicios (Copia, Impresión, Escaneo; hoy "Sin precio" y con total $0 no se puede cobrar) y cómo hace hoy el corte (fondo, si saca dinero, qué anota; el programa ya lo permite como opcional, D28).
+9. En paralelo, fuera del código: la decisión de tú o usted (los textos están en tú).
+10. Pendientes menores: el corte no imprime nada (D12). Ver cortes de más de 10 días atrás queda para Reportes (fase 4). La carpeta en la nube no tiene selector de carpetas. Restaurar no muestra cuántas ventas o productos trae el respaldo antes de confirmar. Cuando todas las versiones publicadas estén firmadas con la CLI actual, se puede encender `requireSignedVersion` del actualizador (protege contra regresar a una versión vieja). "Ventas de hoy" todavía suma los kilos como artículos (en la venta en curso ya cuentan como uno). Las etiquetas de báscula con código de barras (precio o peso dentro del código) no se leen.
 
 Notas técnicas para quien siga:
 - Todo comando que cambie la venta en curso pasa por `update_sale()` en `commands.rs`: cambia una copia, la guarda en `draft_sale_lines` y solo entonces la da por hecha. Orden de candados: primero la venta, luego la base.
@@ -127,3 +130,4 @@ La lista completa de preguntas está en `07-decisiones-y-pendientes.md`.
 | 2026-12-10 | #25 | Versión 0.3.0 (WhatsApp e Impresiones: vista previa, varios a la vez, chat de cada archivo, Acomodar e imprimir), lista para la etiqueta `v0.3.0`. La 2.4 queda probada. |
 | 2026-12-10 | #26 | Si los datos son de una versión más nueva que el programa, la pantalla de aviso busca e instala la versión más reciente; prueba de restaurar respaldos viejos y nuevos; WhatsApp en Mac ya no pide actualizar Safari (D40). |
 | 2026-12-10 | #27 | Versión 0.3.1 (WhatsApp en Mac y la pantalla que instala la versión más reciente si los datos son más nuevos), lista para la etiqueta `v0.3.1`. |
+| 2026-12-11 | #28 | Fase 2.5: bandeja "Por imprimir" (impreso, quitado, deshacer, pregunta al terminar de imprimir) y limpieza de archivos viejos (migración 0008); nuevo orden de fases: Reportes antes que Mercado Pago (D41). |

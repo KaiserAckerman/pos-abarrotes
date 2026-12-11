@@ -61,6 +61,10 @@ pub struct PrintFile {
     pub received_at: String,
     /// De qué chat llegó, si se supo (D38).
     pub sender: Option<jobs::Sender>,
+    /// Por imprimir, impreso o quitado (D41).
+    pub status: jobs::Status,
+    /// Cuándo se marcó como impreso o quitado.
+    pub status_at: Option<String>,
 }
 
 /// Archivos de la carpeta de impresiones, los más nuevos primero. Las
@@ -93,12 +97,55 @@ pub fn list(dir: &Path) -> AppResult<Vec<PrintFile>> {
                 bytes: meta.len(),
                 received_at: iso_utc(modified),
                 sender: None,
+                status: jobs::Status::Pending,
+                status_at: None,
                 name,
             },
         ));
     }
     files.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.name.cmp(&b.1.name)));
     Ok(files.into_iter().map(|(_, f)| f).collect())
+}
+
+/// Días que se guardan los archivos ya impresos o quitados (D41).
+pub const KEEP_DONE_DAYS: u32 = 7;
+/// Días que se guarda cualquier archivo, aunque nadie lo haya marcado (D41).
+pub const KEEP_ANY_DAYS: u64 = 15;
+
+/// Borra de la carpeta los archivos que ya no hacen falta: los de `done`
+/// (marcados como impresos o quitados hace más de `KEEP_DONE_DAYS` días) y
+/// cualquiera que llegó hace más de `max_age`. Las descargas a medias no se
+/// tocan. Devuelve los nombres borrados.
+pub fn cleanup(dir: &Path, done: &std::collections::HashSet<String>, max_age: std::time::Duration, now: SystemTime) -> AppResult<Vec<String>> {
+    let mut removed = Vec::new();
+    if !dir.is_dir() {
+        return Ok(removed);
+    }
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        let meta = entry.metadata()?;
+        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+            continue;
+        };
+        let lower = name.to_ascii_lowercase();
+        if !meta.is_file()
+            || name.starts_with('.')
+            || lower.ends_with(".crdownload")
+            || lower.ends_with(".tmp")
+            || lower.ends_with(".part")
+        {
+            continue;
+        }
+        let modified = meta.modified().unwrap_or(now);
+        let old = now.duration_since(modified).map(|age| age > max_age).unwrap_or(false);
+        if done.contains(&name) || old {
+            match std::fs::remove_file(entry.path()) {
+                Ok(()) => removed.push(name),
+                Err(e) => tracing::warn!(error = ?e, file = %name, "no se pudo borrar un archivo viejo de impresiones"),
+            }
+        }
+    }
+    Ok(removed)
 }
 
 /// Ruta de un archivo de la carpeta a partir de su nombre, sin dejar salir
@@ -341,5 +388,27 @@ mod tests {
         let t = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_796_870_096);
         assert_eq!(iso_utc(t), "2026-12-10T02:34:56Z");
         assert_eq!(iso_utc(SystemTime::UNIX_EPOCH), "1970-01-01T00:00:00Z");
+    }
+
+    #[test]
+    fn borra_los_impresos_viejos_y_los_muy_viejos() {
+        let dir = std::env::temp_dir().join(format!("pos-limpieza-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ["impreso.pdf", "nuevo.jpg", "viejo.jpg", "bajando.pdf.crdownload"] {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+        let now = SystemTime::now();
+        let month_ago = now - std::time::Duration::from_secs(40 * 86_400);
+        for name in ["viejo.jpg", "bajando.pdf.crdownload"] {
+            std::fs::File::options().write(true).open(dir.join(name)).unwrap().set_modified(month_ago).unwrap();
+        }
+        let done: std::collections::HashSet<String> = ["impreso.pdf".to_string()].into();
+        let mut removed = cleanup(&dir, &done, std::time::Duration::from_secs(KEEP_ANY_DAYS * 86_400), now).unwrap();
+        removed.sort();
+        assert_eq!(removed, vec!["impreso.pdf", "viejo.jpg"]);
+        assert!(dir.join("nuevo.jpg").exists());
+        assert!(dir.join("bajando.pdf.crdownload").exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

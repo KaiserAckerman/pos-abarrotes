@@ -50,6 +50,7 @@ fn main() {
             "whatsapp_hide",
             "whatsapp_reload",
             "print_files",
+            "print_mark",
             "print_file_bytes",
             "print_file_open",
             "print_folder_open",

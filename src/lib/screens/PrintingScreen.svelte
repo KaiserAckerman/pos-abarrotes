@@ -3,7 +3,9 @@
   // en la pestaña WhatsApp (los .zip de "Descargar todo" ya llegan abiertos)
   // con su miniatura y el chat que los mandó, verlos en grande, elegir
   // varios y "Acomodar e imprimir" (PrintLayoutDialog). Word, Excel y lo
-  // demás se imprimen con "Abrir". Cobrar las impresiones viene después.
+  // demás se imprimen con "Abrir". Bandeja (D41): "Por imprimir" y "Ya
+  // impresos o quitados"; al terminar de imprimir se pregunta si salió bien.
+  // Cobrar las impresiones viene después.
   import { onMount } from "svelte";
   import { listen } from "@tauri-apps/api/event";
   import Icon, { type IconName } from "../components/Icon.svelte";
@@ -13,7 +15,9 @@
     printFileOpen,
     printFiles,
     printFolderOpen,
+    printMark,
     type PrintFile,
+    type PrintStatus,
     type PrintFileKind,
     type PrintFolder,
   } from "../api";
@@ -50,17 +54,25 @@
   /** Archivos que se están acomodando para imprimir. */
   let layoutFiles = $state<PrintFile[] | null>(null);
 
-  let shown = $derived(folder ? (showAll ? folder.files : folder.files.slice(0, SHOWN)) : []);
-  let selectedFiles = $derived(folder ? folder.files.filter((f) => selected.includes(f.name)) : []);
+  /** Qué lista se ve: la de por imprimir o la de ya impresos o quitados. */
+  let tab = $state<"pending" | "done">("pending");
+  /** Lo último que se quitó o se marcó, para "Deshacer". */
+  let undo = $state<{ names: string[]; text: string } | null>(null);
+
+  let pending = $derived(folder ? folder.files.filter((f) => f.status === "pending") : []);
+  let done = $derived(folder ? folder.files.filter((f) => f.status !== "pending") : []);
+  let list = $derived(tab === "pending" ? pending : done);
+  let shown = $derived(showAll ? list : list.slice(0, SHOWN));
+  let selectedFiles = $derived(pending.filter((f) => selected.includes(f.name)));
   let selectedSheets = $derived(selectedFiles.reduce((n, f) => n + (thumbs[f.name]?.pages || 1), 0));
-  let todayPrintable = $derived(folder ? folder.files.filter((f) => canPrint(f) && isToday(f.receivedAt)) : []);
+  let todayPrintable = $derived(pending.filter((f) => canPrint(f) && isToday(f.receivedAt)));
 
   async function load() {
     try {
       folder = await printFiles();
       error = null;
       // Se quitan de la selección los que ya no están.
-      selected = selected.filter((n) => folder!.files.some((f) => f.name === n));
+      selected = selected.filter((n) => folder!.files.some((f) => f.name === n && f.status === "pending"));
       loadThumbs();
     } catch (e) {
       error = String(e);
@@ -133,6 +145,54 @@
     } catch (e) {
       error = String(e);
     }
+  }
+
+  function filesText(n: number): string {
+    return n === 1 ? "1 archivo" : `${n} archivos`;
+  }
+
+  /** Marca archivos y deja "Deshacer" para regresarlos a "Por imprimir". */
+  async function mark(names: string[], status: PrintStatus) {
+    if (names.length === 0) return;
+    error = null;
+    try {
+      await printMark(names, status);
+      selected = selected.filter((n) => !names.includes(n));
+      const what = filesText(names.length);
+      undo =
+        status === "pending"
+          ? null
+          : { names, text: status === "printed" ? `${what} pasó a "Ya impresos".` : `Se quitó ${what} de "Por imprimir".` };
+      if (undo && names.length > 1) undo.text = undo.text.replace("pasó", "pasaron");
+    } catch (e) {
+      error = String(e);
+    }
+    load();
+  }
+
+  async function undoLast() {
+    if (!undo) return;
+    const names = undo.names;
+    undo = null;
+    await mark(names, "pending");
+  }
+
+  function afterPrint() {
+    const names = (layoutFiles ?? []).map((f) => f.name);
+    layoutFiles = null;
+    mark(names, "printed");
+  }
+
+  function switchTab(to: "pending" | "done") {
+    tab = to;
+    showAll = false;
+    loadThumbs();
+  }
+
+  /** "Impreso hoy, 9:15 p. m." o "Quitado ayer, 8:00 a. m.". */
+  function doneText(f: PrintFile): string {
+    const word = f.status === "printed" ? "Impreso" : "Quitado";
+    return f.statusAt ? `${word} ${formatWhen(f.statusAt)}` : word;
   }
 
   function print(files: PrintFile[]) {
@@ -214,18 +274,40 @@
     </div>
   {:else}
     <div class="list-head">
-      <h2>Archivos que llegaron</h2>
-      {#if todayPrintable.length > 1}
+      <div class="segmented" role="group" aria-label="Lista">
+        <button class="seg" class:on={tab === "pending"} aria-pressed={tab === "pending"} onclick={() => switchTab("pending")}>
+          Por imprimir ({pending.length})
+        </button>
+        <button class="seg" class:on={tab === "done"} aria-pressed={tab === "done"} onclick={() => switchTab("done")}>
+          Ya impresos o quitados ({done.length})
+        </button>
+      </div>
+      {#if tab === "pending" && todayPrintable.length > 1}
         <button class="btn" onclick={selectToday}>
           <Icon name="list-checks" />
           Elegir los {todayPrintable.length} de hoy
         </button>
       {/if}
     </div>
-    <ul class="card files">
+    {#if undo}
+      <div class="notice undo" role="status">
+        <Icon name="check-circle" />
+        <span>{undo.text}</span>
+        <button class="btn" onclick={undoLast}>
+          <Icon name="arrow-counter-clockwise" />
+          Deshacer
+        </button>
+      </div>
+    {/if}
+    {#if list.length === 0}
+      <p class="label empty-list">
+        {tab === "pending" ? "No hay nada por imprimir." : "Todavía no hay archivos impresos o quitados."}
+      </p>
+    {/if}
+    <ul class="card files" class:hidden={list.length === 0}>
       {#each shown as f (f.name)}
         {@const on = selected.includes(f.name)}
-        {@const ok = canPrint(f)}
+        {@const ok = canPrint(f) && f.status === "pending"}
         <li class:fresh={fresh.includes(f.name)} class:on>
           <button
             class="pick"
@@ -258,13 +340,18 @@
                   De {[f.sender.name, f.sender.phone].filter(Boolean).join(", ")}
                 </span>
               {/if}
-              {#if !ok}
+              {#if f.status !== "pending"}
+                <span class="done-text">
+                  <Icon name={f.status === "printed" ? "check-circle" : "x-circle"} size={20} />
+                  {doneText(f)}
+                </span>
+              {:else if !canPrint(f)}
                 <span class="label">Este se imprime con "Abrir".</span>
               {/if}
             </span>
           </button>
           <div class="row-actions">
-            {#if ok}
+            {#if canPrint(f)}
               <button class="btn" onclick={() => view(f)}>
                 <Icon name="magnifying-glass" />
                 Ver
@@ -274,15 +361,34 @@
               <Icon name="arrow-square-out" />
               Abrir
             </button>
+            {#if f.status === "pending"}
+              <button class="btn" onclick={() => mark([f.name], "printed")}>
+                <Icon name="check" />
+                Ya se imprimió
+              </button>
+              <button class="btn" onclick={() => mark([f.name], "dismissed")}>
+                <Icon name="x" />
+                Quitar
+              </button>
+            {:else}
+              <button class="btn" onclick={() => mark([f.name], "pending")}>
+                <Icon name="arrow-counter-clockwise" />
+                Regresar a Por imprimir
+              </button>
+            {/if}
           </div>
         </li>
       {/each}
     </ul>
-    {#if !showAll && folder.files.length > SHOWN}
+    {#if !showAll && list.length > SHOWN}
       <button class="btn more" onclick={() => ((showAll = true), loadThumbs())}>
-        Ver los {folder.files.length} archivos
+        Ver los {list.length} archivos
       </button>
     {/if}
+    <p class="label cleanup">
+      Para no llenar la computadora, los archivos impresos o quitados se borran solos una semana después, y cualquier
+      archivo, a los 15 días de haber llegado.
+    </p>
   {/if}
 </section>
 
@@ -295,6 +401,10 @@
     <button class="btn" onclick={() => (selected = [])}>
       <Icon name="x" />
       Quitar selección
+    </button>
+    <button class="btn" onclick={() => mark(selectedFiles.map((f) => f.name), "dismissed")}>
+      <Icon name="x-circle" />
+      Quitar de Por imprimir
     </button>
     <button class="btn btn-primary" onclick={() => print(selectedFiles)}>
       <Icon name="printer" />
@@ -338,7 +448,7 @@
 {/if}
 
 {#if layoutFiles}
-  <PrintLayoutDialog files={layoutFiles} onClose={() => (layoutFiles = null)} />
+  <PrintLayoutDialog files={layoutFiles} onClose={() => (layoutFiles = null)} onPrinted={afterPrint} />
 {/if}
 
 <style>
@@ -555,5 +665,70 @@
   .viewer-body img {
     max-width: 100%;
     box-shadow: var(--shadow-card);
+  }
+  .segmented {
+    display: flex;
+    margin: var(--space-4) 0 var(--space-2);
+  }
+  .seg {
+    min-height: var(--control-min-height);
+    padding: 0 var(--space-4);
+    border: 1px solid var(--color-border);
+    background: var(--color-card);
+    color: var(--color-foreground);
+    font-size: var(--text-base);
+    font-weight: var(--weight-semibold);
+  }
+  .seg + .seg {
+    border-left: none;
+  }
+  .seg:first-child {
+    border-radius: var(--radius-control) 0 0 var(--radius-control);
+  }
+  .seg:last-child {
+    border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  }
+  .seg.on {
+    border-color: var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-on-primary);
+  }
+  .undo {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin: var(--space-2) 0;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+    background: var(--color-primary-soft);
+  }
+  .undo :global(.icon) {
+    color: var(--color-primary-ink);
+  }
+  .undo .btn {
+    margin-left: auto;
+  }
+  .undo .btn :global(.icon) {
+    color: var(--color-accent);
+  }
+  .done-text {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-foreground);
+  }
+  .done-text :global(.icon) {
+    color: var(--color-muted-foreground);
+  }
+  .hidden {
+    display: none;
+  }
+  .empty-list,
+  .cleanup {
+    margin: var(--space-3) 0;
+  }
+  .row-actions {
+    justify-content: flex-end;
+    max-width: 420px;
   }
 </style>

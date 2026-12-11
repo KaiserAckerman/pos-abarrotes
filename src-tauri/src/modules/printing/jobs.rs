@@ -3,9 +3,9 @@
 //! un archivo sin renglón (por ejemplo, uno que se copió a mano) se ve
 //! igual, solo que sin chat.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 use crate::error::AppResult;
@@ -125,14 +125,106 @@ pub fn fill_sender(conn: &Connection, file_name: &str, sender: &Sender) -> AppRe
     Ok(())
 }
 
-/// Chat de cada archivo (el renglón más nuevo de cada nombre).
-pub fn senders(conn: &Connection) -> AppResult<HashMap<String, Sender>> {
+/// En qué va cada archivo de la bandeja (D41). `charged` (cobrado) llega con
+/// el cobro de impresiones.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    #[default]
+    Pending,
+    Printed,
+    Dismissed,
+}
+
+impl Status {
+    fn as_str(self) -> &'static str {
+        match self {
+            Status::Pending => "pending",
+            Status::Printed => "printed",
+            Status::Dismissed => "dismissed",
+        }
+    }
+
+    fn parse(s: &str) -> Status {
+        match s {
+            "printed" | "charged" => Status::Printed,
+            "dismissed" => Status::Dismissed,
+            _ => Status::Pending,
+        }
+    }
+}
+
+/// Lo que se sabe de un archivo de la carpeta (el renglón más nuevo con su nombre).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct JobInfo {
+    pub sender: Option<Sender>,
+    pub status: Status,
+    /// Cuándo se marcó como impreso o quitado (ISO 8601 UTC).
+    pub status_at: Option<String>,
+}
+
+/// Lo que se sabe de cada archivo, por nombre.
+pub fn infos(conn: &Connection) -> AppResult<HashMap<String, JobInfo>> {
     let mut stmt = conn.prepare(
-        "SELECT file_path, sender_name, sender_phone FROM print_jobs
-         WHERE id IN (SELECT MAX(id) FROM print_jobs GROUP BY file_path)
-           AND (sender_name IS NOT NULL OR sender_phone IS NOT NULL)",
+        "SELECT file_path, sender_name, sender_phone, status, status_at FROM print_jobs
+         WHERE id IN (SELECT MAX(id) FROM print_jobs GROUP BY file_path)",
     )?;
-    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, Sender { name: r.get(1)?, phone: r.get(2)? })))?;
+    let rows = stmt.query_map([], |r| {
+        let sender = Sender { name: r.get(1)?, phone: r.get(2)? };
+        Ok((
+            r.get::<_, String>(0)?,
+            JobInfo {
+                sender: (!sender.is_empty()).then_some(sender),
+                status: Status::parse(&r.get::<_, String>(3)?),
+                status_at: r.get(4)?,
+            },
+        ))
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Marca archivos como impresos, quitados o de vuelta en "Por imprimir". Si
+/// un archivo no tiene renglón (lo pusieron a mano en la carpeta), se le crea
+/// uno. Todo en una transacción.
+pub fn set_status(conn: &mut Connection, names: &[String], status: Status) -> AppResult<()> {
+    let tx = conn.transaction()?;
+    for name in names {
+        let id: Option<i64> =
+            tx.query_row("SELECT MAX(id) FROM print_jobs WHERE file_path = ?1", [name], |r| r.get(0)).optional()?.flatten();
+        let id = match id {
+            Some(id) => id,
+            None => {
+                tx.execute(
+                    "INSERT INTO print_jobs (source, file_path, original_name, mime_type) VALUES ('manual', ?1, ?1, ?2)",
+                    params![name, mime_of(name)],
+                )?;
+                tx.last_insert_rowid()
+            }
+        };
+        tx.execute(
+            "UPDATE print_jobs SET
+               status = ?2,
+               status_at = CASE WHEN ?2 = 'pending' THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%SZ', 'now') END,
+               printed_at = CASE WHEN ?2 = 'printed' THEN strftime('%Y-%m-%dT%H:%M:%SZ', 'now') ELSE printed_at END
+             WHERE id = ?1",
+            params![id, status.as_str()],
+        )?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+/// Archivos marcados como impresos o quitados hace más de `days` días: ya se
+/// pueden borrar de la carpeta.
+pub fn done_before(conn: &Connection, days: u32) -> AppResult<HashSet<String>> {
+    let mut stmt = conn.prepare(
+        "SELECT file_path FROM print_jobs
+         WHERE id IN (SELECT MAX(id) FROM print_jobs GROUP BY file_path)
+           AND status IN ('printed', 'charged', 'dismissed')
+           AND status_at IS NOT NULL
+           AND status_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?1)",
+    )?;
+    let rows = stmt.query_map([format!("-{days} days")], |r| r.get::<_, String>(0))?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
 
@@ -169,15 +261,44 @@ mod tests {
         let juan = Sender { name: Some("Juan".into()), phone: Some("+52 998 123 4567".into()) };
         record_whatsapp(&conn, "foto.jpg", &juan).unwrap();
         record_whatsapp(&conn, "tarea.pdf", &Sender::default()).unwrap();
-        assert_eq!(senders(&conn).unwrap().len(), 1);
+        assert_eq!(infos(&conn).unwrap().values().filter(|i| i.sender.is_some()).count(), 1);
         fill_sender(&conn, "tarea.pdf", &juan).unwrap();
-        let all = senders(&conn).unwrap();
-        assert_eq!(all.get("tarea.pdf"), Some(&juan));
+        let all = infos(&conn).unwrap();
+        assert_eq!(all["tarea.pdf"].sender.as_ref(), Some(&juan));
         // No reemplaza uno que ya tenía.
         fill_sender(&conn, "foto.jpg", &Sender { name: Some("Otro".into()), phone: None }).unwrap();
-        assert_eq!(senders(&conn).unwrap().get("foto.jpg"), Some(&juan));
+        assert_eq!(infos(&conn).unwrap()["foto.jpg"].sender.as_ref(), Some(&juan));
         let mime: String =
             conn.query_row("SELECT mime_type FROM print_jobs WHERE file_path = 'tarea.pdf'", [], |r| r.get(0)).unwrap();
         assert_eq!(mime, "application/pdf");
+    }
+
+    #[test]
+    fn marca_impreso_quitado_y_de_vuelta() {
+        let mut conn = open_in_memory();
+        record_whatsapp(&conn, "foto.jpg", &Sender::default()).unwrap();
+        assert_eq!(infos(&conn).unwrap()["foto.jpg"].status, Status::Pending);
+
+        // Uno que llegó a mano a la carpeta también se puede marcar.
+        set_status(&mut conn, &["foto.jpg".into(), "a-mano.pdf".into()], Status::Printed).unwrap();
+        let all = infos(&conn).unwrap();
+        assert_eq!(all["foto.jpg"].status, Status::Printed);
+        assert!(all["foto.jpg"].status_at.is_some());
+        assert_eq!(all["a-mano.pdf"].status, Status::Printed);
+        let printed_at: Option<String> =
+            conn.query_row("SELECT printed_at FROM print_jobs WHERE file_path = 'foto.jpg'", [], |r| r.get(0)).unwrap();
+        assert!(printed_at.is_some());
+
+        set_status(&mut conn, &["foto.jpg".into()], Status::Pending).unwrap();
+        let all = infos(&conn).unwrap();
+        assert_eq!(all["foto.jpg"].status, Status::Pending);
+        assert_eq!(all["foto.jpg"].status_at, None);
+
+        // Recién marcados: todavía no se borran.
+        set_status(&mut conn, &["foto.jpg".into()], Status::Dismissed).unwrap();
+        assert!(done_before(&conn, 7).unwrap().is_empty());
+        conn.execute("UPDATE print_jobs SET status_at = '2020-01-01T00:00:00Z' WHERE file_path = 'foto.jpg'", []).unwrap();
+        let old = done_before(&conn, 7).unwrap();
+        assert!(old.contains("foto.jpg") && !old.contains("a-mano.pdf"));
     }
 }

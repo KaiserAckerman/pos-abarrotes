@@ -555,7 +555,13 @@ export interface PrintFile {
   receivedAt: string;
   /** De qué chat llegó, si se supo. */
   sender: PrintSender | null;
+  /** Por imprimir, impreso o quitado (D41). */
+  status: PrintStatus;
+  /** Cuándo se marcó como impreso o quitado (ISO 8601 UTC). */
+  statusAt: string | null;
 }
+
+export type PrintStatus = "pending" | "printed" | "dismissed";
 
 export interface PrintFolder {
   path: string;
@@ -583,6 +589,11 @@ export function whatsappReload(): Promise<void> {
 /** Archivos de la carpeta de impresiones, los más nuevos primero. */
 export function printFiles(): Promise<PrintFolder> {
   return invoke<PrintFolder>("print_files");
+}
+
+/** Marca archivos como impresos, quitados o de vuelta en "Por imprimir" (D41). */
+export function printMark(names: string[], status: PrintStatus): Promise<void> {
+  return invoke<void>("print_mark", { names, status });
 }
 
 /** Contenido de un archivo de la carpeta de impresiones (vista previa e impresión). */
