@@ -715,7 +715,37 @@ pub fn cleanup_print_folder(db: &Db) -> AppResult<()> {
     if !removed.is_empty() {
         tracing::info!(count = removed.len(), "archivos viejos borrados de impresiones");
     }
+    let cache = convert_dir(db)?;
+    let max_age = std::time::Duration::from_secs(printing::convert::KEEP_DAYS * 86_400);
+    printing::convert::cleanup(&cache, max_age, std::time::SystemTime::now())?;
     Ok(())
+}
+
+fn convert_dir(db: &Db) -> AppResult<std::path::PathBuf> {
+    let path = db.path();
+    let data_dir = path
+        .parent()
+        .ok_or_else(|| AppError::User("No se encontró la carpeta de datos del programa.".into()))?;
+    printing::convert::folder(data_dir)
+}
+
+/// Solo una conversión a PDF a la vez (Word no se lleva bien con dos).
+static CONVERTING: Mutex<()> = Mutex::new(());
+
+/// Un documento de Word o Excel de la carpeta de impresiones como PDF, para
+/// verlo e imprimirlo igual que los PDF (D47). La primera vez tarda.
+#[tauri::command]
+pub async fn print_file_pdf(db: State<'_, Db>, name: String) -> AppResult<tauri::ipc::Response> {
+    let src = printing::path_of(&print_dir(&db)?, &name)?;
+    let cache = convert_dir(&db)?;
+    let kind = printing::kind_of(&name);
+    let pdf = tauri::async_runtime::spawn_blocking(move || {
+        let _one = CONVERTING.lock().unwrap_or_else(|e| e.into_inner());
+        printing::convert::pdf_of(&src, kind, &cache)
+    })
+    .await
+    .map_err(|e| AppError::User(format!("No se pudo preparar el documento: {e}")))??;
+    Ok(tauri::ipc::Response::new(std::fs::read(pdf)?))
 }
 
 /// Contenido de un archivo de la carpeta de impresiones, para la vista

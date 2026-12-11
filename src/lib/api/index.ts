@@ -603,6 +603,12 @@ export function printFileBytes(name: string): Promise<ArrayBuffer> {
   return invoke<ArrayBuffer>("print_file_bytes", { name });
 }
 
+/** Un documento de Word o Excel convertido a PDF (con Word, Excel o
+ * LibreOffice de la computadora, D47). La primera vez tarda. */
+export function printFilePdf(name: string): Promise<ArrayBuffer> {
+  return invoke<ArrayBuffer>("print_file_pdf", { name });
+}
+
 /** Abre un archivo de la carpeta de impresiones con su programa. */
 export function printFileOpen(name: string): Promise<void> {
   return invoke<void>("print_file_open", { name });

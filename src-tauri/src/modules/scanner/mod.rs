@@ -405,7 +405,7 @@ pub fn explain(output: &str) -> Result<(), String> {
             2 => "Se atoró el papel en el escáner.".into(),
             3 => "No hay hojas en la bandeja del escáner.".into(),
             5 => "El escáner está apagado o desconectado.".into(),
-            6 | 13 => "El escáner está ocupado (quizá otro programa lo está usando). Espera un momento e inténtalo otra vez.".into(),
+            6 | 13 => "El escáner está ocupado. Si la app Escáner de Windows u otro programa está abierto, ciérralo, espera un momento y vuelve a intentarlo.".into(),
             7 => "El escáner se está calentando. Espera un momento e inténtalo otra vez.".into(),
             8 => "El escáner necesita que alguien lo revise (tapa abierta, papel, etc.).".into(),
             0x21 => "No se encontró el escáner. Revisa que esté prendido y conectado.".into(),
@@ -414,8 +414,9 @@ pub fn explain(output: &str) -> Result<(), String> {
         // El usuario canceló en el cuadro del controlador.
         Some(0x8021_0064) | Some(0x8000_4004) => "Se canceló el escaneo.".into(),
         // Otro error: se muestra el código para que soporte sepa qué pasó.
+        Some(0x8007_05B4) => "El escáner tardó demasiado en contestar. Revisa que esté prendido y vuelve a intentarlo.".into(),
         Some(c) => format!(
-            "No se pudo escanear (código {c:08X}). Prueba con la app Escáner de Windows; si ahí funciona, avísale a quien te da soporte con este código."
+            "No se pudo escanear (código {c:08X}). Apaga y prende la multifuncional y vuelve a intentarlo; si sigue, avísale a quien te da soporte con este código."
         ),
         None => "No se pudo escanear. Revisa que la multifuncional esté prendida y conectada, y vuelve a intentarlo.".into(),
     })
@@ -425,30 +426,34 @@ pub fn explain(output: &str) -> Result<(), String> {
 /// un minuto): se llama desde otro hilo. `device` es el escáner elegido en la
 /// lista (si no hay, el primero).
 ///
-/// Primero con el sistema de Windows. Si ahí no hay escáner, o falla con un
-/// error que no es del escáner (papel, tapa, ocupado), se intenta con WIA.
-/// Si los dos fallan se explica el primer error.
+/// Primero con el sistema de Windows, en un proceso aparte (`helper`). Si
+/// el escáner está ocupado se espera un momento y se intenta una vez más.
+/// Si ahí no hay escáner, o falla con un error que no es del escáner
+/// (papel, tapa, ocupado), se intenta con WIA. Si los dos fallan se explica
+/// el primer error.
 #[cfg(windows)]
 pub fn scan_page(out: &Path, color: ScanColor, device: Option<&str>) -> AppResult<()> {
     let list = scanners();
     let mut winrt_error: Option<String> = None;
     if let Some(dev) = pick_scanner(&list, device) {
         let tmp = out.with_extension("tmp");
-        let _ = std::fs::remove_dir_all(&tmp);
-        std::fs::create_dir_all(&tmp)?;
-        let result = winrt::scan(&dev.id, color, DPI, &tmp);
-        let saved = match result {
+        let mut answer = scan_in_helper(&dev.id, color, &tmp);
+        if answer.as_ref().err().map(String::as_str) == Some("ERR:80210006") {
+            tracing::info!("el escáner está ocupado; se intenta otra vez en 3 segundos");
+            std::thread::sleep(std::time::Duration::from_secs(3));
+            answer = scan_in_helper(&dev.id, color, &tmp);
+        }
+        let saved = match answer {
             Ok(file) => std::fs::read(&file).map_err(AppError::from).and_then(|b| to_jpeg(&b)).and_then(|jpeg| {
                 std::fs::write(out, jpeg)?;
                 Ok(())
             }),
-            Err(e) => {
-                let code = e.code().0 as u32;
-                let text = format!("ERR:{code:08X}");
-                tracing::warn!(error = ?e, scanner = %dev.name, "falló el escaneo con Windows");
+            Err(text) => {
+                tracing::warn!(answer = %text, scanner = %dev.name, "falló el escaneo con Windows");
+                let code = text.strip_prefix("ERR:").and_then(|h| u32::from_str_radix(h, 16).ok());
                 // Errores del escáner (papel, tapa, ocupado, cancelado): WIA
                 // no lo arreglaría.
-                if code >> 16 == 0x8021 || code == 0x8000_4004 {
+                if code.is_some_and(winrt::is_device_error) {
                     let _ = std::fs::remove_dir_all(&tmp);
                     return Err(AppError::User(explain(&text).unwrap_err()));
                 }
@@ -468,6 +473,87 @@ pub fn scan_page(out: &Path, color: ScanColor, device: Option<&str>) -> AppResul
             Some(text) => AppError::User(explain(&text).unwrap_err()),
             None => wia,
         }),
+    }
+}
+
+/// Corre `pos-abarrotes --escanear` y espera (hasta 3 minutos). Regresa el
+/// archivo escaneado, o el texto `ERR:<código>`.
+#[cfg(windows)]
+fn scan_in_helper(id: &str, color: ScanColor, tmp: &Path) -> Result<PathBuf, String> {
+    use std::io::Read;
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let _ = std::fs::remove_dir_all(tmp);
+    std::fs::create_dir_all(tmp).map_err(|e| format!("ERR:FFFFFFFF {e}"))?;
+    let exe = std::env::current_exe().map_err(|e| format!("ERR:FFFFFFFF {e}"))?;
+    let color_arg = match color {
+        ScanColor::Color => "color",
+        ScanColor::Gray => "gray",
+    };
+    let mut child = std::process::Command::new(exe)
+        .arg(HELPER_FLAG)
+        .args([id, color_arg, &DPI.to_string()])
+        .arg(tmp)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+        .map_err(|e| {
+            tracing::error!(error = ?e, "no se pudo abrir el proceso para escanear");
+            "ERR:FFFFFFFF".to_string()
+        })?;
+    let started = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if started.elapsed() > std::time::Duration::from_secs(180) => {
+                let _ = child.kill();
+                return Err("ERR:800705B4".into()); // se tardó demasiado
+            }
+            Ok(None) => std::thread::sleep(std::time::Duration::from_millis(200)),
+            Err(_) => break,
+        }
+    }
+    let mut text = String::new();
+    if let Some(mut stdout) = child.stdout.take() {
+        let _ = stdout.read_to_string(&mut text);
+    }
+    let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+    match lines.next() {
+        Some("OK") => lines.next().map(PathBuf::from).ok_or_else(|| "ERR:80004005".to_string()),
+        Some(err) if err.starts_with("ERR:") => Err(err.to_string()),
+        _ => Err("ERR:80004005".into()),
+    }
+}
+
+/// Argumento con el que el programa se abre solo para escanear una hoja.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub const HELPER_FLAG: &str = "--escanear";
+
+/// Lo que hace el programa cuando se abre con `--escanear <id> <color> <ppp>
+/// <carpeta>`: escanea una hoja con el sistema de Windows, escribe `OK` y la
+/// ruta del archivo, o `ERR:<código>`, y termina. Regresa el código de
+/// salida.
+#[cfg(windows)]
+pub fn helper(args: &[String]) -> i32 {
+    let [id, color, dpi, folder] = args else {
+        println!("ERR:80070057");
+        return 2;
+    };
+    let color = if color == "gray" { ScanColor::Gray } else { ScanColor::Color };
+    let dpi = dpi.parse().unwrap_or(DPI);
+    match winrt::scan(id, color, dpi, Path::new(folder)) {
+        Ok(path) => {
+            println!("OK");
+            println!("{}", path.display());
+            0
+        }
+        Err(e) => {
+            println!("ERR:{:08X}", e.code().0 as u32);
+            println!("{}", e.message());
+            1
+        }
     }
 }
 

@@ -22,7 +22,7 @@
     type PrintFileKind,
     type PrintFolder,
   } from "../api";
-  import { bigView, canPrint, release, thumbnail, type Thumb } from "../printing";
+  import { bigView, canPrint, isOffice, release, thumbnail, type Thumb } from "../printing";
 
   let { onWhatsapp }: { onWhatsapp: () => void } = $props();
 
@@ -68,7 +68,9 @@
   let list = $derived(tab === "pending" ? pending : done);
   let shown = $derived(showAll ? list : list.slice(0, SHOWN));
   let selectedFiles = $derived(pending.filter((f) => selected.includes(f.name)));
-  let selectedSheets = $derived(selectedFiles.reduce((n, f) => n + (thumbs[f.name]?.pages || 1), 0));
+  /** De los elegidos, los que se pueden imprimir desde aquí. */
+  let selectedPrintable = $derived(selectedFiles.filter(canPrint));
+  let selectedSheets = $derived(selectedPrintable.reduce((n, f) => n + (thumbs[f.name]?.pages || 1), 0));
   let todayPrintable = $derived(pending.filter((f) => canPrint(f) && isToday(f.receivedAt)));
 
   async function load() {
@@ -105,7 +107,7 @@
   });
 
   function toggle(f: PrintFile) {
-    if (!canPrint(f)) return;
+    if (f.status !== "pending") return;
     selected = selected.includes(f.name) ? selected.filter((n) => n !== f.name) : [...selected, f.name];
   }
 
@@ -121,8 +123,8 @@
       const pages = await bigView(f);
       if (viewing === f) viewPages = pages;
       else release(pages);
-    } catch {
-      viewError = 'No se pudo mostrar este archivo. Prueba con "Abrir".';
+    } catch (e) {
+      viewError = typeof e === "string" ? e : 'No se pudo mostrar este archivo. Prueba con "Abrir".';
     }
   }
 
@@ -322,7 +324,7 @@
     <ul class="card files" class:hidden={list.length === 0}>
       {#each shown as f (f.name)}
         {@const on = selected.includes(f.name)}
-        {@const ok = canPrint(f) && f.status === "pending"}
+        {@const ok = f.status === "pending"}
         <li class:fresh={fresh.includes(f.name)} class:on>
           <button
             class="pick"
@@ -377,14 +379,12 @@
               Abrir
             </button>
             {#if f.status === "pending"}
-              <button class="btn" onclick={() => mark([f.name], "printed")}>
-                <Icon name="check" />
-                Ya se imprimió
-              </button>
-              <button class="btn" onclick={() => mark([f.name], "dismissed")}>
-                <Icon name="x" />
-                Quitar
-              </button>
+              {#if canPrint(f)}
+                <button class="btn" onclick={() => print([f])}>
+                  <Icon name="printer" />
+                  Imprimir
+                </button>
+              {/if}
             {:else}
               <button class="btn" onclick={() => mark([f.name], "pending")}>
                 <Icon name="arrow-counter-clockwise" />
@@ -411,20 +411,28 @@
   <div class="selection card" role="region" aria-label="Archivos elegidos">
     <span class="count">
       {selectedFiles.length === 1 ? "1 archivo elegido" : `${selectedFiles.length} archivos elegidos`}
-      <span class="label">({sheetsText(selectedSheets)})</span>
+      {#if selectedPrintable.length > 0 && !selectedPrintable.some(isOffice)}
+        <span class="label">({sheetsText(selectedSheets)})</span>
+      {/if}
     </span>
-    <button class="btn" onclick={() => (selected = [])}>
+    <button class="btn" title="Ya no elegir ninguno" onclick={() => (selected = [])}>
       <Icon name="x" />
-      Quitar selección
+      Ninguno
     </button>
     <button class="btn" onclick={() => mark(selectedFiles.map((f) => f.name), "dismissed")}>
       <Icon name="x-circle" />
-      Quitar de Por imprimir
+      Quitar
     </button>
-    <button class="btn btn-primary" onclick={() => print(selectedFiles)}>
-      <Icon name="printer" />
-      {selectedFiles.length === 1 ? "Imprimir 1 archivo" : `Imprimir ${selectedFiles.length} archivos`}
+    <button class="btn" onclick={() => mark(selectedFiles.map((f) => f.name), "printed")}>
+      <Icon name="check" />
+      Ya se imprimió
     </button>
+    {#if selectedPrintable.length > 0}
+      <button class="btn btn-primary" onclick={() => print(selectedPrintable)}>
+        <Icon name="printer" />
+        {selectedPrintable.length === 1 ? "Imprimir 1 archivo" : `Imprimir ${selectedPrintable.length} archivos`}
+      </button>
+    {/if}
   </div>
 {/if}
 
@@ -451,7 +459,7 @@
             <span>{viewError}</span>
           </div>
         {:else if viewPages.length === 0}
-          <p class="label">Cargando…</p>
+          <p class="label">{viewing && isOffice(viewing) ? "Preparando el documento… la primera vez tarda unos segundos." : "Cargando…"}</p>
         {:else}
           {#each viewPages as url, i (url)}
             <img src={url} alt={viewPages.length > 1 ? `Hoja ${i + 1}` : ""} />
@@ -497,7 +505,8 @@
   .actions,
   .row-actions {
     display: flex;
-    flex-wrap: wrap;
+    flex: none;
+    flex-wrap: nowrap;
     gap: var(--space-gap);
   }
   .actions .btn:not(.btn-primary) :global(.icon),

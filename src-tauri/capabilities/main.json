@@ -60,6 +60,7 @@
     "allow-scanners-list",
     "allow-printers-list",
     "allow-print-direct",
+    "allow-print-file-pdf",
     "allow-scan-page-bytes",
     "allow-scan-discard",
     "allow-scan-save",

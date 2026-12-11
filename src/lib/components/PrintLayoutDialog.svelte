@@ -112,8 +112,9 @@
         all = await prepareItems(files, (p) => (progress = p));
         items = [...all];
         progress = null;
-      } catch {
-        error = 'No se pudieron preparar los archivos. Prueba con "Abrir".';
+      } catch (e) {
+        // Los avisos de Rust (por ejemplo, que falta Word) ya vienen en español.
+        error = typeof e === "string" ? e : 'No se pudieron preparar los archivos. Prueba con "Abrir".';
         progress = null;
       }
     })();

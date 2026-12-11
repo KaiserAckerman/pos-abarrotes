@@ -4,7 +4,7 @@
 // - PDF: pdf.js (incluido en el programa, sin internet) dibuja cada hoja.
 // - Imprimir: se arma una hoja por imagen o página, ajustada a la hoja, y
 //   se abre el diálogo de impresión de Windows (impresora, copias, color).
-import { printFileBytes, type PrintFile } from "./api";
+import { printFileBytes, printFilePdf, type PrintFile } from "./api";
 
 type PdfJs = typeof import("pdfjs-dist");
 type PdfDocument = import("pdfjs-dist").PDFDocumentProxy;
@@ -46,6 +46,8 @@ async function openPdf(bytes: ArrayBuffer): Promise<OpenPdf> {
 /** ¿Este tipo de archivo se puede ver e imprimir desde el programa? */
 export function canPrint(f: PrintFile): boolean {
   if (f.kind === "pdf") return true;
+  // Word y Excel se convierten a PDF en la computadora (D47).
+  if (isOffice(f)) return true;
   if (f.kind !== "image") return false;
   // El navegador interno no abre fotos HEIC (las de iPhone sin convertir).
   return !/\.(heic|heif)$/i.test(f.name);
@@ -65,7 +67,13 @@ function mimeOf(name: string): string {
   return map[ext] ?? "application/octet-stream";
 }
 
+/** Word o Excel: se imprimen como el PDF que sale al convertirlos. */
+export function isOffice(f: PrintFile): boolean {
+  return f.kind === "word" || f.kind === "excel";
+}
+
 async function fileBlob(f: PrintFile): Promise<Blob> {
+  if (isOffice(f)) return new Blob([await printFilePdf(f.name)], { type: "application/pdf" });
   const bytes = await printFileBytes(f.name);
   return new Blob([bytes], { type: mimeOf(f.name) });
 }
@@ -101,7 +109,9 @@ export function thumbnail(f: PrintFile): Promise<Thumb> {
 }
 
 async function makeThumb(f: PrintFile): Promise<Thumb> {
-  if (!canPrint(f)) return { url: null, pages: 0 };
+  // Word y Excel no llevan miniatura: convertirlos tarda y abriría Word por
+  // cada archivo de la lista. Se convierten al verlos o imprimirlos.
+  if (!canPrint(f) || isOffice(f)) return { url: null, pages: 0 };
   const blob = await fileBlob(f);
   if (f.kind === "image") {
     const bitmap = await createImageBitmap(blob, { resizeWidth: THUMB_WIDTH, resizeQuality: "medium" });
