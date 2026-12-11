@@ -214,6 +214,132 @@ pub fn period(conn: &Connection, from: &str, to: &str) -> AppResult<PeriodReport
     })
 }
 
+/// Cuántos productos regresa como máximo el reporte de productos.
+const MAX_PRODUCTS: i64 = 500;
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductRow {
+    /// `None` para "artículo varios" (sin producto registrado).
+    pub product_id: Option<i64>,
+    pub name: String,
+    pub category: Option<String>,
+    pub color: Option<String>,
+    /// piece | kg | service
+    pub unit: String,
+    /// Cantidad vendida en milésimas (piezas o kilos).
+    pub qty_milli: i64,
+    pub total_cents: i64,
+    /// En cuántas ventas apareció.
+    pub sale_count: i64,
+    /// Ganancia aproximada con el costo que tiene HOY el producto. `None`
+    /// si no tiene costo capturado.
+    pub profit_cents: Option<i64>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CategoryRow {
+    /// `None`: productos sin categoría o artículos varios.
+    pub name: Option<String>,
+    pub color: Option<String>,
+    pub total_cents: i64,
+}
+
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Profit {
+    /// Lo vendido de productos que sí tienen costo.
+    pub with_cost_cents: i64,
+    /// Lo que costaron esos productos (con el costo de hoy).
+    pub cost_cents: i64,
+    /// Ganancia aproximada: lo vendido con costo menos su costo.
+    pub profit_cents: i64,
+    /// Lo vendido de productos SIN costo (no entra en la ganancia).
+    pub without_cost_cents: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductsReport {
+    /// De más a menos vendido en dinero.
+    pub products: Vec<ProductRow>,
+    pub categories: Vec<CategoryRow>,
+    pub profit: Profit,
+}
+
+/// Qué productos se vendieron más en el periodo, por categoría, y la
+/// ganancia aproximada. Solo cuentan las ventas cobradas (no canceladas).
+/// La ganancia usa el costo que tiene hoy cada producto: no se guarda el
+/// costo de cada venta.
+pub fn products(conn: &Connection, from: &str, to: &str) -> AppResult<ProductsReport> {
+    check_period(conn, from, to)?;
+    let mut stmt = conn.prepare(
+        "SELECT i.product_id, COALESCE(p.name, MAX(i.name_snapshot)), c.name, c.color,
+                COALESCE(p.unit, 'piece'), SUM(i.qty_milli), SUM(i.line_total_cents),
+                COUNT(DISTINCT i.sale_id),
+                CASE WHEN p.cost_cents IS NULL THEN NULL
+                     ELSE SUM(i.line_total_cents) - (SUM(i.qty_milli) * p.cost_cents + 500) / 1000 END
+         FROM sale_items i
+         JOIN sales s ON s.id = i.sale_id
+         LEFT JOIN products p ON p.id = i.product_id
+         LEFT JOIN categories c ON c.id = p.category_id
+         WHERE s.status = 'completed' AND date(s.completed_at, 'localtime') BETWEEN ?1 AND ?2
+         GROUP BY i.product_id, CASE WHEN i.product_id IS NULL THEN i.name_snapshot END
+         ORDER BY 7 DESC, 2
+         LIMIT ?3",
+    )?;
+    let rows = stmt.query_map(params![from, to, MAX_PRODUCTS], |r| {
+        Ok(ProductRow {
+            product_id: r.get(0)?,
+            name: r.get(1)?,
+            category: r.get(2)?,
+            color: r.get(3)?,
+            unit: r.get(4)?,
+            qty_milli: r.get(5)?,
+            total_cents: r.get(6)?,
+            sale_count: r.get(7)?,
+            profit_cents: r.get(8)?,
+        })
+    })?;
+    let products: Vec<ProductRow> = rows.collect::<Result<_, _>>()?;
+
+    let mut stmt = conn.prepare(
+        "SELECT c.name, c.color, SUM(i.line_total_cents)
+         FROM sale_items i
+         JOIN sales s ON s.id = i.sale_id
+         LEFT JOIN products p ON p.id = i.product_id
+         LEFT JOIN categories c ON c.id = p.category_id
+         WHERE s.status = 'completed' AND date(s.completed_at, 'localtime') BETWEEN ?1 AND ?2
+         GROUP BY c.id
+         ORDER BY 3 DESC",
+    )?;
+    let rows = stmt.query_map([from, to], |r| {
+        Ok(CategoryRow { name: r.get(0)?, color: r.get(1)?, total_cents: r.get(2)? })
+    })?;
+    let categories = rows.collect::<Result<_, _>>()?;
+
+    // La ganancia se suma de todos los renglones (no solo de los primeros
+    // `MAX_PRODUCTS`), producto por producto como en la lista.
+    let profit = conn.query_row(
+        "SELECT COALESCE(SUM(CASE WHEN cost IS NOT NULL THEN total END), 0),
+                COALESCE(SUM(CASE WHEN cost IS NOT NULL THEN (qty * cost + 500) / 1000 END), 0),
+                COALESCE(SUM(CASE WHEN cost IS NULL THEN total END), 0)
+         FROM (SELECT p.cost_cents AS cost, SUM(i.qty_milli) AS qty, SUM(i.line_total_cents) AS total
+               FROM sale_items i
+               JOIN sales s ON s.id = i.sale_id
+               LEFT JOIN products p ON p.id = i.product_id
+               WHERE s.status = 'completed' AND date(s.completed_at, 'localtime') BETWEEN ?1 AND ?2
+               GROUP BY i.product_id, CASE WHEN i.product_id IS NULL THEN i.name_snapshot END)",
+        [from, to],
+        |r| {
+            let (with_cost_cents, cost_cents, without_cost_cents): (i64, i64, i64) = (r.get(0)?, r.get(1)?, r.get(2)?);
+            Ok(Profit { with_cost_cents, cost_cents, profit_cents: with_cost_cents - cost_cents, without_cost_cents })
+        },
+    )?;
+    Ok(ProductsReport { products, categories, profit })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -324,5 +450,63 @@ mod tests {
     #[test]
     fn los_pesos_del_mes_de_prueba_cubren_todo_el_catalogo() {
         assert_eq!(demo::DEMO_PRODUCTS.len(), 32);
+    }
+
+    #[test]
+    fn productos_mas_vendidos_por_categoria_y_ganancia() {
+        let mut conn = open_in_memory();
+        demo::load(&mut conn).unwrap();
+        let a = inventory::find_by_barcode(&conn, demo::DEMO_PRODUCTS[0].barcode).unwrap().unwrap();
+        let b = inventory::find_by_barcode(&conn, demo::DEMO_PRODUCTS[25].barcode).unwrap().unwrap();
+        // Solo el primero tiene costo.
+        conn.execute("UPDATE products SET cost_cents = ?2 WHERE id = ?1", params![a.id, a.price_cents - 500]).unwrap();
+
+        let mut sale = CurrentSale::default();
+        sale.add_product(&a).unwrap();
+        sale.add_product(&a).unwrap();
+        sale.add_product(&b).unwrap();
+        let total = 2 * a.price_cents + b.price_cents;
+        checkout::complete_cash_sale(&mut conn, &sale, total).unwrap();
+        // Una cancelada no cuenta.
+        let gone = checkout::complete_cash_sale(&mut conn, &sale, total).unwrap();
+        history::cancel(&mut conn, gone.sale_id, "Me equivoqué al cobrar").unwrap();
+
+        let day = today(&conn);
+        let r = products(&conn, &day, &day).unwrap();
+        assert_eq!(r.products.len(), 2);
+        let first = r.products.iter().find(|p| p.product_id == Some(a.id)).unwrap();
+        assert_eq!(first.qty_milli, 2000);
+        assert_eq!(first.total_cents, 2 * a.price_cents);
+        assert_eq!(first.sale_count, 1);
+        assert_eq!(first.profit_cents, Some(1000));
+        assert_eq!(first.category.as_deref(), Some("Bebidas"));
+        let second = r.products.iter().find(|p| p.product_id == Some(b.id)).unwrap();
+        assert_eq!(second.profit_cents, None);
+        assert!(r.products[0].total_cents >= r.products[1].total_cents);
+
+        assert_eq!(r.categories.iter().map(|c| c.total_cents).sum::<i64>(), total);
+        assert_eq!(
+            r.profit,
+            Profit {
+                with_cost_cents: 2 * a.price_cents,
+                cost_cents: 2 * (a.price_cents - 500),
+                profit_cents: 1000,
+                without_cost_cents: b.price_cents,
+            }
+        );
+    }
+
+    #[test]
+    fn el_mes_de_prueba_tiene_productos_con_y_sin_costo() {
+        let mut conn = open_in_memory();
+        sample::fill(&mut conn).unwrap();
+        let to = today(&conn);
+        let from: String = conn.query_row("SELECT date(?1, '-30 days')", [&to], |r| r.get(0)).unwrap();
+        let r = products(&conn, &from, &to).unwrap();
+        let total = period(&conn, &from, &to).unwrap().summary.total_cents;
+        assert_eq!(r.products.iter().map(|p| p.total_cents).sum::<i64>(), total);
+        assert_eq!(r.profit.with_cost_cents + r.profit.without_cost_cents, total);
+        assert!(r.profit.profit_cents > 0 && r.profit.without_cost_cents > 0);
+        assert!(r.products.iter().any(|p| p.profit_cents.is_none()));
     }
 }

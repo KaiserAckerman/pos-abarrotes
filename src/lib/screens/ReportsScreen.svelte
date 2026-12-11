@@ -4,7 +4,8 @@
   // Solo lee: aquí no se cambia nada.
   import Icon from "../components/Icon.svelte";
   import BarChart, { type Bar } from "../components/BarChart.svelte";
-  import { reportPeriod, type PeriodReport } from "../api";
+  import ProductsReport from "../components/ProductsReport.svelte";
+  import { reportPeriod, reportProducts, type PeriodReport, type ProductsReport as Products } from "../api";
   import { formatCents } from "../utils/money";
 
   type PeriodId = "today" | "yesterday" | "week" | "month" | "lastMonth" | "last30" | "custom";
@@ -85,28 +86,33 @@
   let error = $state<string | null>(null);
   let loading = $state(false);
   let asTable = $state(false);
+  /** Qué se ve: el resumen de ventas o los productos. */
+  let view = $state<"sales" | "products">("sales");
+  let products = $state<Products | null>(null);
 
-  async function load() {
+  async function load(which: "sales" | "products") {
     const [from, to] = rangeOf(period);
     if (!from || !to) return;
     loading = true;
     error = null;
     try {
       report = await reportPeriod(from, to);
+      products = which === "products" ? await reportProducts(from, to) : null;
     } catch (e) {
       error = String(e);
       report = null;
+      products = null;
     } finally {
       loading = false;
     }
   }
 
-  // Se vuelve a pedir cada vez que cambia el periodo o las fechas.
+  // Se vuelve a pedir cada vez que cambia el periodo, las fechas o la vista.
   $effect(() => {
     void period;
     void customFrom;
     void customTo;
-    load();
+    load(view);
   });
 
   /** Nombre del periodo con el que se compara. */
@@ -172,6 +178,19 @@
     </button>
   </div>
 
+  <div class="views" role="tablist" aria-label="Qué ver">
+    <button class="view" class:selected={view === "sales"} role="tab" aria-selected={view === "sales"}
+      onclick={() => (view = "sales")}>
+      <Icon name="chart-bar" />
+      Ventas
+    </button>
+    <button class="view" class:selected={view === "products"} role="tab" aria-selected={view === "products"}
+      onclick={() => (view = "products")}>
+      <Icon name="package" />
+      Productos
+    </button>
+  </div>
+
   <div class="periods" role="radiogroup" aria-label="Periodo">
     {#each periods as p (p.id)}
       <button
@@ -206,6 +225,18 @@
     </div>
   {:else if report}
     <p class="range" class:loading>{rangeText(report.from, report.to)}</p>
+
+    {#if view === "products"}
+      {#if products}
+        <p class="hint">
+          Total vendido: <strong class="num">{formatCents(report.summary.totalCents)}</strong>
+          en {report.summary.saleCount} {report.summary.saleCount === 1 ? "venta" : "ventas"}.
+        </p>
+        <ProductsReport report={products} {asTable} />
+      {:else}
+        <p class="label">Cargando…</p>
+      {/if}
+    {:else}
 
     <div class="summary">
       <div class="big">
@@ -268,6 +299,7 @@
       Sirve para ver a qué horas hay más gente.
     </p>
     <BarChart bars={hourBars} caption="Lo vendido en cada hora del día" showTable={asTable} />
+    {/if}
   {:else}
     <p class="label">Cargando…</p>
   {/if}
@@ -308,6 +340,32 @@
   }
   .btn :global(.icon) {
     color: var(--color-accent);
+  }
+  .views {
+    display: flex;
+    gap: var(--space-2);
+    margin-top: var(--space-4);
+    border-bottom: 1px solid var(--color-border);
+  }
+  .view {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: 56px;
+    padding: 0 var(--space-5);
+    border: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    font: inherit;
+    color: var(--color-foreground);
+    cursor: pointer;
+  }
+  .view :global(.icon) {
+    color: var(--color-accent);
+  }
+  .view.selected {
+    border-bottom-color: var(--color-accent);
+    font-weight: var(--weight-semibold);
   }
   .periods {
     display: flex;

@@ -8,7 +8,8 @@
 //!   en `backups/` (regla: las migraciones nunca destruyen datos).
 
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{LazyLock, Mutex, MutexGuard, RwLock};
 
 use rusqlite::Connection;
 use rusqlite_migration::{Migrations, M};
@@ -48,16 +49,31 @@ static MIGRATIONS: LazyLock<Migrations<'static>> =
 /// Estado compartido con los comandos de Tauri.
 pub struct Db {
     pub conn: Mutex<Connection>,
-    pub path: PathBuf,
+    /// Archivo abierto ahora (cambia al entrar o salir del modo de prueba).
+    path: RwLock<PathBuf>,
     /// Está abierta la base del modo de prueba (D43), no la real.
-    pub test_mode: bool,
+    test_mode: AtomicBool,
+}
+
+impl Db {
+    pub fn path(&self) -> PathBuf {
+        self.path.read().map(|p| p.clone()).unwrap_or_default()
+    }
+    pub fn test_mode(&self) -> bool {
+        self.test_mode.load(Ordering::SeqCst)
+    }
 }
 
 /// Abre (o crea) la base de datos, hace respaldo si hay migraciones
-/// pendientes y las aplica.
+/// pendientes y las aplica. Abre la de prueba si está la marca.
 pub fn open(data_dir: &Path) -> AppResult<Db> {
-    std::fs::create_dir_all(data_dir)?;
     let test_mode = test_mode_on(data_dir);
+    let (conn, path) = connect(data_dir, test_mode)?;
+    Ok(Db { conn: Mutex::new(conn), path: RwLock::new(path), test_mode: AtomicBool::new(test_mode) })
+}
+
+fn connect(data_dir: &Path, test_mode: bool) -> AppResult<(Connection, PathBuf)> {
+    std::fs::create_dir_all(data_dir)?;
     let path = data_dir.join(if test_mode { TEST_DB_FILE } else { DB_FILE });
     let existed = path.exists();
 
@@ -78,8 +94,50 @@ pub fn open(data_dir: &Path) -> AppResult<Db> {
         crate::modules::reports::sample::fill(&mut conn)?;
     }
     tracing::info!(?path, version = latest, test_mode, "base de datos lista");
+    Ok((conn, path))
+}
 
-    Ok(Db { conn: Mutex::new(conn), path, test_mode })
+/// Entra o sale del modo de prueba SIN cerrar el programa: cambia la
+/// conexión por la de la otra base (con el candado tomado, así ningún
+/// comando ve una a medias). Al entrar, borra antes la base de prueba
+/// vieja para que el mes inventado llegue hasta hoy. La marca queda para
+/// que, si se cierra el programa, vuelva a abrir en el mismo modo.
+/// Devuelve la conexión nueva con el candado tomado.
+pub fn switch_test_mode(db: &Db, on: bool) -> AppResult<MutexGuard<'_, Connection>> {
+    let mut conn = db
+        .conn
+        .lock()
+        .map_err(|_| crate::error::AppError::User("La base de datos está ocupada.".into()))?;
+    if on == db.test_mode() {
+        return Ok(conn);
+    }
+    let path = db.path();
+    let dir = path.parent().unwrap_or(Path::new("."));
+    if on {
+        // Estamos en la real: la de prueba no está abierta y se puede borrar.
+        for suffix in ["", "-wal", "-shm"] {
+            let file = dir.join(format!("{TEST_DB_FILE}{suffix}"));
+            if file.exists() {
+                std::fs::remove_file(&file)?;
+            }
+        }
+    }
+    let (next, next_path) = connect(dir, on)?;
+    // Hasta aquí todo salió bien: ahora sí se cambia (la conexión vieja se
+    // cierra al soltarla).
+    let marker = dir.join(TEST_MODE_MARKER);
+    if on {
+        std::fs::write(&marker, "Mientras exista este archivo, el programa abre pos-prueba.db (ventas inventadas).\n")?;
+    } else if marker.exists() {
+        std::fs::remove_file(&marker)?;
+    }
+    *conn = next;
+    if let Ok(mut p) = db.path.write() {
+        *p = next_path;
+    }
+    db.test_mode.store(on, Ordering::SeqCst);
+    tracing::warn!(on, "cambio de modo de prueba");
+    Ok(conn)
 }
 
 /// Ajustes de la conexión que se aplican cada vez que se abre.
@@ -178,7 +236,7 @@ mod tests {
 
         // Primera vez: base nueva, sin respaldo.
         let db = open(&dir).unwrap();
-        assert!(db.path.exists());
+        assert!(db.path().exists());
         assert_eq!(schema_version(&db.conn.lock().unwrap()).unwrap(), latest_version());
         drop(db);
         assert!(!dir.join("backups").exists());
@@ -204,18 +262,18 @@ mod tests {
 
         // Base real, sin ventas.
         let real = open(&dir).unwrap();
-        assert!(!real.test_mode);
+        assert!(!real.test_mode());
         drop(real);
         let real_size = std::fs::metadata(dir.join(DB_FILE)).unwrap().len();
 
         // Con la marca, abre la de prueba y la llena con el mes inventado.
         std::fs::write(dir.join(TEST_MODE_MARKER), "").unwrap();
         let test = open(&dir).unwrap();
-        assert!(test.test_mode);
-        assert!(test.path.ends_with(TEST_DB_FILE));
+        assert!(test.test_mode());
+        assert!(test.path().ends_with(TEST_DB_FILE));
         let sales: i64 = test.conn.lock().unwrap().query_row("SELECT COUNT(*) FROM sales", [], |r| r.get(0)).unwrap();
         assert!(sales > 800);
-        assert!(crate::modules::backup::local_dir(&test.path).ends_with("backups-prueba"));
+        assert!(crate::modules::backup::local_dir(&test.path()).ends_with("backups-prueba"));
         drop(test);
 
         // Sin la marca vuelve a la real, que sigue sin ventas.
@@ -225,6 +283,37 @@ mod tests {
         assert_eq!(sales, 0);
         assert!(std::fs::metadata(dir.join(DB_FILE)).unwrap().len() >= real_size);
         drop(real);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn entrar_y_salir_del_modo_de_prueba_sin_cerrar_el_programa() {
+        let dir = std::env::temp_dir().join(format!("pos-test-cambio-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let count = |db: &Db| -> i64 {
+            db.conn.lock().unwrap().query_row("SELECT COUNT(*) FROM sales", [], |r| r.get(0)).unwrap()
+        };
+
+        let db = open(&dir).unwrap();
+        assert_eq!(count(&db), 0);
+
+        drop(switch_test_mode(&db, true).unwrap());
+        assert!(db.test_mode());
+        assert!(db.path().ends_with(TEST_DB_FILE));
+        assert!(dir.join(TEST_MODE_MARKER).exists());
+        assert!(count(&db) > 800);
+
+        drop(switch_test_mode(&db, false).unwrap());
+        assert!(!db.test_mode());
+        assert!(db.path().ends_with(DB_FILE));
+        assert!(!dir.join(TEST_MODE_MARKER).exists());
+        assert_eq!(count(&db), 0);
+
+        // Volver a entrar borra la base de prueba vieja y la arma de nuevo.
+        drop(switch_test_mode(&db, true).unwrap());
+        assert!(count(&db) > 800);
+        drop(switch_test_mode(&db, false).unwrap());
+        drop(db);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -51,7 +51,7 @@ Todos los usuarios de la tienda son **adultos mayores**, así que la usabilidad 
 | 1. POS básico | Productos, escaneo, venta, cobro en efectivo, corte de caja, acceso directo sin usuarios, actualizaciones y respaldos automáticos | Pendiente |
 | 2. Impresiones | Pestaña de WhatsApp Web, bandeja "Por imprimir", vista previa, cobro de impresiones, escáner a PDF | Pendiente |
 | 3. Mercado Pago | Envío del cobro a la Point Smart 2, cierre automático de la venta, conciliación | Pendiente. Se hace al final, después de la fase 4 (D41) |
-| 4. Reportes | Ventas por periodo, productos más vendidos, márgenes, efectivo contra tarjeta | En curso: resumen y gráficas por día y hora (D43); faltan productos, márgenes, cortes viejos y exportar |
+| 4. Reportes | Ventas por periodo, productos más vendidos, márgenes, efectivo contra tarjeta | En curso: resumen y gráficas por día y hora (D43), productos más vendidos, categorías y ganancia aproximada (D44); faltan cortes viejos y exportar |
 | 5. Módulos opcionales | Lo que salga de la plática con el dueño (ver ideas reservadas) | Sin definir |
 
 ## Ideas reservadas (contempladas en el diseño, no se construyen todavía)

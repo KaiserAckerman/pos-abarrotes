@@ -694,7 +694,39 @@ export function reportPeriod(from: string, to: string): Promise<PeriodReport> {
   return invoke<PeriodReport>("report_period", { from, to });
 }
 
-/** Entra o sale del modo de prueba. El programa se vuelve a abrir solo. */
+/** Entra o sale del modo de prueba (cambia de base sin cerrar el programa). */
 export function setTestMode(on: boolean): Promise<void> {
   return invoke<void>("test_mode_set", { on });
+}
+
+export interface ProductRow {
+  /** null para "artículo varios". */
+  productId: number | null;
+  name: string;
+  category: string | null;
+  color: string | null;
+  unit: "piece" | "kg" | "service";
+  qtyMilli: number;
+  totalCents: number;
+  saleCount: number;
+  /** Ganancia aproximada con el costo de hoy; null si no tiene costo. */
+  profitCents: number | null;
+}
+
+export interface CategoryRow {
+  name: string | null;
+  color: string | null;
+  totalCents: number;
+}
+
+export interface ProductsReport {
+  /** De más a menos vendido en dinero. */
+  products: ProductRow[];
+  categories: CategoryRow[];
+  profit: { withCostCents: number; costCents: number; profitCents: number; withoutCostCents: number };
+}
+
+/** Productos más vendidos, por categoría y ganancia aproximada de un periodo. */
+export function reportProducts(from: string, to: string): Promise<ProductsReport> {
+  return invoke<ProductsReport>("report_products", { from, to });
 }

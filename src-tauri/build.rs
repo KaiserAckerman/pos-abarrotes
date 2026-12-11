@@ -60,6 +60,7 @@ fn main() {
             "print_file_open",
             "print_folder_open",
             "report_period",
+            "report_products",
             "test_mode_set",
         ]),
     ))

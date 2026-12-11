@@ -43,8 +43,9 @@
     testBusy = true;
     testError = null;
     try {
-      // Si sale bien, el programa se cierra y se vuelve a abrir solo.
       await setTestMode(on);
+      // Ya se cambió de base: se vuelve a dibujar todo desde cero.
+      location.reload();
     } catch (e) {
       testError = String(e);
     } finally {
@@ -192,13 +193,13 @@
       <div class="actions">
         <button class="btn btn-primary" disabled={testBusy} onclick={() => changeTestMode(false)}>
           <Icon name="arrow-left" />
-          {testBusy ? "Volviendo a abrir…" : "Salir del modo de prueba y volver a los datos reales"}
+          {testBusy ? "Cambiando…" : "Salir del modo de prueba y volver a los datos reales"}
         </button>
       </div>
     {:else if confirmingTest}
       <div class="confirm test" role="alertdialog" aria-label="Confirmar">
         <p>
-          El programa se va a cerrar y abrir solo, con ventas inventadas. Lo que vendas o cambies ahí no cuenta
+          El programa va a cambiar a una copia con ventas inventadas. Lo que vendas o cambies ahí no cuenta
           para la tienda. ¿Entrar al modo de prueba?
         </p>
         <div class="actions">

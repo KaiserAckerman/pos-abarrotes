@@ -18,7 +18,7 @@ use crate::modules::inventory::import::{self, ImportSummary};
 use crate::modules::inventory::stock::{self, Movement};
 use crate::modules::backup::{self, BackupFile};
 use crate::modules::updates::{self, PendingUpdate, UpdateCheck, UpdateProgress};
-use crate::modules::reports::{self, PeriodReport};
+use crate::modules::reports::{self, PeriodReport, ProductsReport};
 use crate::modules::{inventory, printing, scanner, settings, whatsapp};
 
 /// Venta en curso compartida con los comandos (vive en memoria y se copia a
@@ -99,14 +99,14 @@ pub fn app_status(app: tauri::AppHandle, db: State<'_, Db>) -> AppResult<AppStat
     let conn = lock(&db)?;
     Ok(AppStatus {
         version: app.package_info().version.to_string(),
-        db_path: db.path.display().to_string(),
+        db_path: db.path().display().to_string(),
         schema_version: db::schema_version(&conn)?,
         product_count: inventory::count_active(&conn)?,
         demo_product_count: inventory::demo::count(&conn)?,
         features: settings::features(&conn)?,
         day: checkout::day_summary(&conn)?,
         sound_volume: settings::sound_volume(&conn)?,
-        test_mode: db.test_mode,
+        test_mode: db.test_mode(),
     })
 }
 
@@ -302,7 +302,7 @@ pub fn catalog_import_preview(db: State<'_, Db>, file_name: String, bytes: Vec<u
 /// guarda los renglones buenos en una sola transacción.
 #[tauri::command]
 pub fn catalog_import(db: State<'_, Db>, file_name: String, bytes: Vec<u8>) -> AppResult<ImportSummary> {
-    let file = db::backup_to(&*lock(&db)?, &backup::local_dir(&db.path), "antes-de-cargar-catalogo")?;
+    let file = db::backup_to(&*lock(&db)?, &backup::local_dir(&db.path()), "antes-de-cargar-catalogo")?;
     tracing::info!(?file, "respaldo antes de cargar el catálogo");
     let summary = import::run(&mut *lock(&db)?, &file_name, &bytes, true)?;
     tracing::info!(file = %file_name, new = summary.new_count, updated = summary.updated_count,
@@ -461,7 +461,7 @@ pub struct BackupOverview {
 
 fn backup_overview_of(db: &Db) -> AppResult<BackupOverview> {
     let policy = backup::policy(&*lock(db)?)?;
-    let local = backup::local_dir(&db.path);
+    let local = backup::local_dir(&db.path());
     let sync = policy.sync_dir();
     let sync_reachable = policy.sync_root.as_ref().is_some_and(|r| r.is_dir());
     Ok(BackupOverview {
@@ -506,7 +506,7 @@ pub fn backup_now(db: State<'_, Db>) -> AppResult<BackupNowResult> {
 /// copia ahí el respaldo más nuevo para que se vea que funciona.
 #[tauri::command]
 pub fn backup_set_sync_dir(db: State<'_, Db>, path: String) -> AppResult<BackupOverview> {
-    if db.test_mode {
+    if db.test_mode() {
         return Err(AppError::User("En el modo de prueba no se elige carpeta en la nube.".into()));
     }
     backup::set_sync_root(&*lock(&db)?, &path)?;
@@ -521,7 +521,7 @@ pub fn backup_set_sync_dir(db: State<'_, Db>, path: String) -> AppResult<BackupO
 /// cómo estaba, así que también se puede deshacer.
 #[tauri::command]
 pub fn backup_restore(db: State<'_, Db>, sale: State<'_, SaleState>, name: String) -> AppResult<Option<BackupFile>> {
-    if db.test_mode {
+    if db.test_mode() {
         return Err(AppError::User("En el modo de prueba no se restauran respaldos. Sal del modo de prueba primero.".into()));
     }
     // Orden de candados: primero la venta, luego la base.
@@ -533,7 +533,7 @@ pub fn backup_restore(db: State<'_, Db>, sale: State<'_, SaleState>, name: Strin
     }
     let mut conn = lock(&db)?;
     let policy = backup::policy(&conn)?;
-    let local = backup::local_dir(&db.path);
+    let local = backup::local_dir(&db.path());
     let sync = policy.sync_dir();
     let source = backup::find(&name, &local, sync.as_deref())?;
     let safety = backup::restore(&mut conn, &source, &local)?;
@@ -632,8 +632,8 @@ pub async fn update_install(
 
 /// Carpeta de impresiones, junto a la base de datos.
 fn print_dir(db: &Db) -> AppResult<std::path::PathBuf> {
-    let data_dir = db
-        .path
+    let path = db.path();
+    let data_dir = path
         .parent()
         .ok_or_else(|| AppError::User("No se encontró la carpeta de datos del programa.".into()))?;
     printing::folder(data_dir)
@@ -751,8 +751,8 @@ pub fn print_folder_open(db: State<'_, Db>) -> AppResult<()> {
 // --- Escáner (fase 2.6, D42) ---
 
 fn scan_dir(db: &Db) -> AppResult<std::path::PathBuf> {
-    let data_dir = db
-        .path
+    let path = db.path();
+    let data_dir = path
         .parent()
         .ok_or_else(|| AppError::User("No se encontró la carpeta de datos del programa.".into()))?;
     scanner::work_dir(data_dir)
@@ -838,34 +838,25 @@ pub fn report_period(db: State<'_, Db>, from: String, to: String) -> AppResult<P
     reports::period(&*lock(&db)?, &from, &to)
 }
 
-/// Entra o sale del modo de prueba (ya confirmado en la interfaz) y vuelve
-/// a abrir el programa. Al entrar se borra la base de prueba anterior, para
-/// que el mes inventado llegue hasta hoy; la base real no se toca. Nunca
-/// con una venta en curso.
+/// Reportes: productos más vendidos, por categoría y ganancia aproximada.
 #[tauri::command]
-pub fn test_mode_set(app: tauri::AppHandle, db: State<'_, Db>, sale: State<'_, SaleState>, on: bool) -> AppResult<()> {
-    if !lock_sale(&sale)?.is_empty() {
+pub fn report_products(db: State<'_, Db>, from: String, to: String) -> AppResult<ProductsReport> {
+    reports::products(&*lock(&db)?, &from, &to)
+}
+
+/// Entra o sale del modo de prueba (ya confirmado en la interfaz) sin
+/// cerrar el programa: cambia a la otra base y carga su venta en curso. La
+/// interfaz se vuelve a dibujar después. Nunca con una venta en curso.
+#[tauri::command]
+pub fn test_mode_set(db: State<'_, Db>, sale: State<'_, SaleState>, on: bool) -> AppResult<()> {
+    // Orden de candados: primero la venta, luego la base.
+    let mut current = lock_sale(&sale)?;
+    if !current.is_empty() {
         return Err(AppError::User(
             "Hay una venta en curso en Vender. Termínala o cancélala antes de cambiar de modo.".into(),
         ));
     }
-    if on == db.test_mode {
-        return Ok(());
-    }
-    let dir = db.path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
-    let marker = dir.join(db::TEST_MODE_MARKER);
-    if on {
-        // La base de prueba no está abierta (estamos en la real): se puede borrar.
-        for suffix in ["", "-wal", "-shm"] {
-            let file = dir.join(format!("{}{suffix}", db::TEST_DB_FILE));
-            if file.exists() {
-                std::fs::remove_file(&file)?;
-            }
-        }
-        std::fs::write(&marker, "Mientras exista este archivo, el programa abre pos-prueba.db (ventas inventadas).\n")?;
-    } else if marker.exists() {
-        std::fs::remove_file(&marker)?;
-    }
-    tracing::warn!(on, "cambio de modo de prueba; se vuelve a abrir el programa");
-    app.restart()
+    let conn = db::switch_test_mode(&db, on)?;
+    *current = draft::load(&conn)?;
+    Ok(())
 }
