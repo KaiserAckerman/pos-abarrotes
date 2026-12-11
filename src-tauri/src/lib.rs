@@ -26,6 +26,24 @@ fn open_database(data_dir: &std::path::Path) -> error::AppResult<(db::Db, module
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Si el programa se abrió para un trabajo aparte (escanear una hoja,
+/// D46), lo hace y regresa el código de salida. Si no, `None` y se abre
+/// normal.
+pub fn helper() -> Option<i32> {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) != Some(modules::scanner::HELPER_FLAG) {
+        return None;
+    }
+    #[cfg(windows)]
+    {
+        Some(modules::scanner::helper(&args[1..]))
+    }
+    #[cfg(not(windows))]
+    {
+        Some(2)
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
         // Actualizaciones firmadas (D31). Solo se usan desde Rust: la interfaz
@@ -138,6 +156,7 @@ pub fn run() {
             commands::scanners_list,
             commands::printers_list,
             commands::print_direct,
+            commands::print_file_pdf,
             commands::scan_page_bytes,
             commands::scan_discard,
             commands::scan_save,

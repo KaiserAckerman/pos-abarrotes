@@ -4,6 +4,9 @@ Notas de cada versión en español sencillo.
 
 ## 0.5.0 (sin publicar)
 
+- Escanear: el escáner ya no se queda "ocupado" después de la primera hoja (antes había que cerrar el programa para volver a escanear, también con la app Escáner de Windows). Si de verdad está ocupado, el programa espera un momento y lo intenta otra vez.
+- Impresiones: los documentos de **Word** y **Excel** ya se pueden ver, elegir e imprimir como los PDF (hace falta tener Word, Excel o LibreOffice en la computadora; la primera vez tardan unos segundos en prepararse).
+- Impresiones: cada archivo tiene una sola fila de botones: **Ver**, **Abrir** e **Imprimir** (imprime solo ese archivo sin tener que elegirlo). "Ya se imprimió" y "Quitar" están en la barra de abajo al elegir archivos.
 - Escanear: ahora usa el mismo sistema que la app Escáner de Windows, así que funciona con las multifuncionales en red que antes marcaban el código 80004002. Arriba se elige el escáner, y el programa recuerda cuál se usó.
 - Imprimir: el botón **Imprimir** de "Acomodar e imprimir" ya imprime directo, sin abrir otra ventana. Abajo se elige la impresora en una lista que dice si está lista, sin papel o no responde, y cuántas copias. Si todas las hojas van en blanco y negro, se imprime en blanco y negro solo. El enlace **Opciones avanzadas** abre la ventana de impresión de siempre.
 - Reportes: pestaña **Cortes de caja**. Muestra los cortes de cualquier fecha (en Caja solo salen los últimos 10), cuántos cuadraron y en cuántos faltó o sobró dinero. Tocando un corte se ven sus cuentas: fondo, efectivo de las ventas, dinero que se metió o se sacó.

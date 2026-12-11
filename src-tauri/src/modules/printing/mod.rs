@@ -4,6 +4,7 @@
 //! D37) y los .zip de "Descargar todo", que se abren solos. El cobro viene
 //! después (ver `docs/ESTADO.md`).
 
+pub mod convert;
 pub mod jobs;
 pub mod printers;
 

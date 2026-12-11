@@ -56,6 +56,7 @@ fn main() {
             "scanners_list",
             "printers_list",
             "print_direct",
+            "print_file_pdf",
             "scan_page_bytes",
             "scan_discard",
             "scan_save",

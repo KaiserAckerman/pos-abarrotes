@@ -4,7 +4,12 @@
 //! multifuncionales en red con el controlador de Windows o con "Impresión
 //! protegida", que contestaban con el código 80004002.
 //!
-//! Todo es bloqueante: se llama desde otro hilo.
+//! Todo es bloqueante. El escaneo corre en un proceso aparte (el mismo
+//! programa con `--escanear`, ver `scanner::helper`): al terminar ese proceso
+//! Windows suelta el escáner aunque algo se haya quedado a medias. Cuando
+//! escaneaba dentro del programa, después de la primera hoja el escáner se
+//! quedaba "ocupado" (también para la app Escáner de Windows) hasta cerrar
+//! el programa.
 
 use std::path::{Path, PathBuf};
 
@@ -106,6 +111,10 @@ pub fn scan(id: &str, color: ScanColor, dpi: u32, folder: &Path) -> windows::cor
 
     let mut first: Option<Error> = None;
     for source in sources {
+        if first.as_ref().is_some_and(|e| is_device_error(e.code().0 as u32)) {
+            // Papel, tapa, ocupado: con otra configuración sería igual.
+            break;
+        }
         let prepared = if source == ImageScannerScanSource::Flatbed {
             configure_flatbed(&scanner, color, dpi)
         } else if source == ImageScannerScanSource::AutoConfigured {
@@ -116,7 +125,17 @@ pub fn scan(id: &str, color: ScanColor, dpi: u32, folder: &Path) -> windows::cor
         if let Err(e) = prepared {
             tracing::warn!(error = ?e, source = source.0, "el escáner no aceptó los ajustes");
         }
-        match scanner.ScanFilesToFolderAsync(source, &target).and_then(|op| op.join()) {
+        match scanner.ScanFilesToFolderAsync(source, &target).and_then(|op| {
+            let result = op.join();
+            // Si falló, el código de verdad está en ErrorCode: GetResults
+            // solo dice 80000019 ("no se empezó bien").
+            let result = result.map_err(|e| match op.ErrorCode() {
+                Ok(code) if code.is_err() => Error::from(code),
+                _ => e,
+            });
+            let _ = op.Close();
+            result
+        }) {
             Ok(result) => {
                 let files = result.ScannedFiles()?;
                 if files.Size()? > 0 {
@@ -133,4 +152,9 @@ pub fn scan(id: &str, color: ScanColor, dpi: u32, folder: &Path) -> windows::cor
         }
     }
     Err(first.unwrap_or_else(|| Error::from(E_FAIL)))
+}
+
+/// Errores del propio escáner (facilidad WIA, 0x8021xxxx) o cancelado.
+pub fn is_device_error(code: u32) -> bool {
+    code >> 16 == 0x8021 || code == 0x8000_4004
 }
