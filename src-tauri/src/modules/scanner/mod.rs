@@ -232,45 +232,93 @@ pub fn pdf_from_jpegs(images: &[Vec<u8>], dpi: u32) -> AppResult<Vec<u8>> {
 
 /// Script de PowerShell que escanea una hoja con WIA. Los datos llegan por
 /// variables de entorno (nada se arma dentro del texto del script). Escribe
-/// `OK`, `NODEVICE` o `ERR:<código>` y el mensaje.
+/// `OK` y con qué intento salió, `NODEVICE`, o `ERR:<código>` y el mensaje.
+///
+/// Hay controladores que no aceptan todo lo que se les pide (por ejemplo, el
+/// controlador de Windows para multifuncionales en red o con "Impresión
+/// protegida", que no da JPEG ni deja fijar el tamaño). Por eso se intenta
+/// de lo más completo a lo más sencillo, con cada parte del escáner (vidrio
+/// y alimentador):
+/// 1. `full`: color o grises, 300 ppp, tamaño carta y JPEG.
+/// 2. `basic`: solo color o grises y 300 ppp, en el formato que dé el escáner.
+/// 3. `plain`: como venga, sin cambiar nada (lo que hace la app Escáner de
+///    Windows con "Configuración automática").
+///
+/// Si no sale JPEG se convierte con `WIA.ImageProcess`. Si todo falla se
+/// reporta el error del primer intento, que es el más claro. El código se
+/// saca de la excepción más interna: PowerShell envuelve el error de COM en
+/// otro (0x80131501) y antes eso tapaba el código real de WIA.
 #[cfg_attr(not(windows), allow(dead_code))]
 const SCAN_SCRIPT: &str = r#"
 $ErrorActionPreference = 'Stop'
 $jpeg = '{B96B3CAE-0728-11D3-9D7B-0000F81EF32E}'
+# PowerShell envuelve los errores de COM: el código de WIA está en la
+# excepción más interna.
+function Get-Code($err) {
+  $e = $err.Exception
+  while ($e.InnerException) { $e = $e.InnerException }
+  return @(('{0:X8}' -f $e.HResult), $e.Message)
+}
+function Set-WiaProp($item, $id, $value) {
+  foreach ($p in $item.Properties) {
+    if ($p.PropertyID -eq $id) { try { $p.Value = $value } catch {} ; return }
+  }
+}
 try {
   $dm = New-Object -ComObject WIA.DeviceManager
   $info = $null
   foreach ($d in $dm.DeviceInfos) { if ($d.Type -eq 1) { $info = $d; break } }
   if (-not $info) { Write-Output 'NODEVICE'; exit 0 }
   $dev = $info.Connect()
-  $item = $dev.Items.Item(1)
-  function Set-WiaProp($id, $value) {
-    foreach ($p in $item.Properties) {
-      if ($p.PropertyID -eq $id) { try { $p.Value = $value } catch {} ; return }
+  $items = @()
+  foreach ($it in $dev.Items) { $items += $it }
+  if ($items.Count -eq 0) { Write-Output 'NODEVICE'; exit 0 }
+  $dpi = [int]$env:POS_SCAN_DPI
+  $first = $null
+  foreach ($mode in @('full', 'basic', 'plain')) {
+    $n = 0
+    foreach ($item in $items) {
+      $n++
+      try {
+        if ($mode -ne 'plain') {
+          Set-WiaProp $item 6146 ([int]$env:POS_SCAN_INTENT)
+          Set-WiaProp $item 6147 $dpi
+          Set-WiaProp $item 6148 $dpi
+        }
+        if ($mode -eq 'full') {
+          Set-WiaProp $item 6149 0
+          Set-WiaProp $item 6150 0
+          Set-WiaProp $item 6151 ([int](8.5 * $dpi))
+          Set-WiaProp $item 6152 ([int](11 * $dpi))
+          $img = $item.Transfer($jpeg)
+        } else {
+          $img = $item.Transfer()
+        }
+        if ($img.FormatID -ne $jpeg) {
+          $ip = New-Object -ComObject WIA.ImageProcess
+          $ip.Filters.Add($ip.FilterInfos.Item('Convert').FilterID)
+          $ip.Filters.Item(1).Properties.Item('FormatID').Value = $jpeg
+          $ip.Filters.Item(1).Properties.Item('Quality').Value = 90
+          $img = $ip.Apply($img)
+        }
+        if (Test-Path -LiteralPath $env:POS_SCAN_OUT) { Remove-Item -LiteralPath $env:POS_SCAN_OUT }
+        $img.SaveFile($env:POS_SCAN_OUT)
+        Write-Output 'OK'
+        Write-Output ('intento ' + $mode + ', parte ' + $n + ' de ' + $items.Count)
+        exit 0
+      } catch {
+        $code = Get-Code $_
+        if (-not $first) { $first = $code }
+        [Console]::Error.WriteLine('intento ' + $mode + ', parte ' + $n + ': ' + $code[0] + ' ' + $code[1])
+      }
     }
   }
-  $dpi = [int]$env:POS_SCAN_DPI
-  Set-WiaProp 6146 ([int]$env:POS_SCAN_INTENT)
-  Set-WiaProp 6147 $dpi
-  Set-WiaProp 6148 $dpi
-  Set-WiaProp 6149 0
-  Set-WiaProp 6150 0
-  Set-WiaProp 6151 ([int](8.5 * $dpi))
-  Set-WiaProp 6152 ([int](11 * $dpi))
-  $img = $item.Transfer($jpeg)
-  if ($img.FormatID -ne $jpeg) {
-    $ip = New-Object -ComObject WIA.ImageProcess
-    $ip.Filters.Add($ip.FilterInfos.Item('Convert').FilterID)
-    $ip.Filters.Item(1).Properties.Item('FormatID').Value = $jpeg
-    $ip.Filters.Item(1).Properties.Item('Quality').Value = 90
-    $img = $ip.Apply($img)
-  }
-  if (Test-Path -LiteralPath $env:POS_SCAN_OUT) { Remove-Item -LiteralPath $env:POS_SCAN_OUT }
-  $img.SaveFile($env:POS_SCAN_OUT)
-  Write-Output 'OK'
+  Write-Output ('ERR:' + $first[0])
+  Write-Output $first[1]
 } catch {
-  Write-Output ('ERR:' + ('{0:X8}' -f $_.Exception.HResult))
-  Write-Output $_.Exception.Message
+  $code = Get-Code $_
+  Write-Output ('ERR:' + $code[0])
+  Write-Output $code[1]
 }
 "#;
 
@@ -299,7 +347,11 @@ pub fn explain(output: &str) -> Result<(), String> {
         },
         // El usuario canceló en el cuadro del controlador.
         Some(0x8021_0064) | Some(0x8000_4004) => "Se canceló el escaneo.".into(),
-        _ => "No se pudo escanear. Revisa que la multifuncional esté prendida y conectada, y vuelve a intentarlo.".into(),
+        // Otro error: se muestra el código para que soporte sepa qué pasó.
+        Some(c) => format!(
+            "No se pudo escanear (código {c:08X}). Prueba con la app Escáner de Windows; si ahí funciona, avísale a quien te da soporte con este código."
+        ),
+        None => "No se pudo escanear. Revisa que la multifuncional esté prendida y conectada, y vuelve a intentarlo.".into(),
     })
 }
 
@@ -326,6 +378,7 @@ pub fn scan_page(out: &Path, color: ScanColor) -> AppResult<()> {
         let _ = std::fs::remove_file(out);
         return Err(AppError::User(message));
     }
+    tracing::info!(output = %text.trim(), stderr = %String::from_utf8_lossy(&output.stderr).trim(), "hoja escaneada");
     let bytes = std::fs::read(out)?;
     if jpeg_info(&bytes).is_none() {
         let _ = std::fs::remove_file(out);
@@ -413,5 +466,7 @@ mod tests {
         assert!(explain("ERR:80210003\nmensaje").unwrap_err().contains("No hay hojas"));
         assert!(explain("ERR:80210006").unwrap_err().contains("ocupado"));
         assert!(explain("").is_err());
+        assert!(explain("OK\r\nintento plain, parte 1 de 1").is_ok());
+        assert!(explain("ERR:80070057\nEl parámetro no es correcto").unwrap_err().contains("80070057"));
     }
 }
