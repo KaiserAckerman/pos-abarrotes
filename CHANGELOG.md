@@ -4,6 +4,8 @@ Notas de cada versión en español sencillo.
 
 ## 0.5.0 (sin publicar)
 
+- Escanear: ahora usa el mismo sistema que la app Escáner de Windows, así que funciona con las multifuncionales en red que antes marcaban el código 80004002. Arriba se elige el escáner, y el programa recuerda cuál se usó.
+- Imprimir: el botón **Imprimir** de "Acomodar e imprimir" ya imprime directo, sin abrir otra ventana. Abajo se elige la impresora en una lista que dice si está lista, sin papel o no responde, y cuántas copias. Si todas las hojas van en blanco y negro, se imprime en blanco y negro solo. El enlace **Opciones avanzadas** abre la ventana de impresión de siempre.
 - Reportes: pestaña **Cortes de caja**. Muestra los cortes de cualquier fecha (en Caja solo salen los últimos 10), cuántos cuadraron y en cuántos faltó o sobró dinero. Tocando un corte se ven sus cuentas: fondo, efectivo de las ventas, dinero que se metió o se sacó.
 - Escanear: funciona con más multifuncionales. Si el escáner no acepta el tamaño o el formato que pide el programa, lo vuelve a intentar de forma más sencilla, y usa el vidrio aunque la multifuncional tenga alimentador de hojas. Si aun así falla, el aviso muestra un código para soporte.
 - Reportes: botón **Descargar en Excel**. Guarda en Descargas un archivo de Excel del periodo con hojas de resumen, ventas por día, cada venta, productos y cortes, y lo abre.

@@ -39,6 +39,29 @@ tauri-plugin-opener = "2"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # "Descargar en Excel" de Reportes (D45): escribe .xlsx sin necesitar Excel.
 rust_xlsxwriter = { version = "0.105", default-features = false }
+# Escáner (D46): la app Escáner de Windows entrega PNG o BMP en algunos
+# escáneres; se pasan a JPEG para armar el PDF.
+image = { version = "0.25", default-features = false, features = ["png", "bmp", "jpeg"] }
+
+# Solo en Windows (D46): escanear con el sistema de escáneres de Windows (el
+# mismo de la app Escáner), ver las impresoras con su estado e imprimir
+# directo desde el navegador interno. Son las mismas versiones que ya usa
+# Tauri, así que no se descarga nada nuevo.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+  "Devices_Enumeration",
+  "Devices_Scanners",
+  "Foundation",
+  "Foundation_Collections",
+  "Storage",
+  "Storage_Search",
+  "Storage_Streams",
+  "Win32_Graphics_Gdi",
+  "Win32_Graphics_Printing",
+  "Win32_Security",
+  "Win32_System_WinRT",
+] }
+webview2-com = "0.39"
 
 [profile.release]
 # Instalador más chico para la PC de la tienda.

@@ -23,6 +23,7 @@
   - En Mac el navegador de WhatsApp se presenta como Safari 18 para que WhatsApp Web no pida "actualizar Safari"; en Windows WhatsApp lo ve como Microsoft Edge, que es el motor de WebView2 (D40).
   - Ajustes (D39): completas o llenar, y a color o blanco y negro (vista previa en gris), para todas o una sola foto; "Ver en grande" para cambiar el tamaño y arrastrar la foto dentro de su espacio.
   - Cada archivo de WhatsApp guarda el chat del que llegó (nombre y número si se ve), leído de la página al descargar (D38).
+  - **Elegir impresora e imprimir directo** (D46): abajo de "Acomodar e imprimir" se elige la impresora en una lista con su estado según Windows (Lista, Sin papel, No responde…) y cuántas copias. "Imprimir" manda las hojas sin abrir el cuadro de impresión (WebView2 `Print`), en blanco y negro si todas las hojas lo son. "Opciones avanzadas" abre el cuadro de siempre (tamaño de papel, calidad, etc.). Se recuerda la última impresora elegida. En Mac solo hay cuadro.
   - **Word/Excel:** requieren Office o LibreOffice instalado para convertir o imprimir. Si no hay, el programa avisa y ofrece abrirlo con la aplicación predeterminada.
 - **Conteo de páginas** para ofrecer el botón "Agregar N impresiones a la venta", que agrega el servicio de impresión a la venta actual (liga `print_jobs` con `sale_items`).
 - **Bandeja** (D41): "Por imprimir" y "Ya impresos o quitados". Al terminar de imprimir se pregunta "¿Salieron bien las hojas?" y, si sí, los archivos pasan a "Ya impresos". Cada archivo también tiene "Ya se imprimió" y "Quitar" (con "Deshacer"), y los de la otra lista "Regresar a Por imprimir".
@@ -32,8 +33,9 @@
 ## Escáner
 
 - La multifuncional tiene escáner. El botón **"Escanear"** de Impresiones escanea una hoja a la vez (a color o en blanco y negro, 300 ppp, tamaño carta), deja ver las hojas y quitar alguna, y "Guardar PDF" las junta en un PDF en la carpeta de impresiones, que aparece en "Por imprimir" (D42).
-- Cómo: **WIA** (Windows Image Acquisition, viene con Windows) a través de PowerShell y el objeto COM `WIA.DeviceManager`, con el controlador del fabricante. No se instala nada más (NAPS2 pesa unos 47 MB y habría que instalarlo en la tienda). Las hojas son JPEG en `escaneo-en-curso/` dentro de la carpeta de datos, y el PDF se arma en Rust sin volver a comprimir (`scanner::pdf_from_jpegs`). Los errores de WIA (sin papel, ocupado, apagado) se explican en español.
-- Usa el primer escáner que encuentra y su vidrio (no el alimentador automático). Solo funciona en Windows.
+- Cómo (D46): primero con el **sistema de escáneres de Windows** (`Windows.Devices.Scanners`, el mismo que usa la app Escáner de Windows) desde Rust: vidrio, color o grises, 300 ppp y JPEG si el escáner lo acepta, si no "Configuración automática"; PNG o BMP se pasan a JPEG. Se elige el escáner en una lista arriba de "Escanear" y se recuerda. Si Windows no encuentra escáner o falla por algo que no es del escáner, se intenta con el método anterior.
+- Método anterior, de respaldo (D42): **WIA** (Windows Image Acquisition, viene con Windows) a través de PowerShell y el objeto COM `WIA.DeviceManager`, con el controlador del fabricante. No se instala nada más (NAPS2 pesa unos 47 MB y habría que instalarlo en la tienda). Las hojas son JPEG en `escaneo-en-curso/` dentro de la carpeta de datos, y el PDF se arma en Rust sin volver a comprimir (`scanner::pdf_from_jpegs`). Los errores de WIA (sin papel, ocupado, apagado) se explican en español.
+- Con WIA usa el primer escáner que encuentra. Con algunas multifuncionales en red WIA marca el código 80004002; por eso el sistema de Windows va primero. Solo funciona en Windows.
 
 ## WhatsApp (opción A: WhatsApp Web embebido)
 

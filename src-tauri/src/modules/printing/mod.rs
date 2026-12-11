@@ -5,6 +5,7 @@
 //! después (ver `docs/ESTADO.md`).
 
 pub mod jobs;
+pub mod printers;
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;

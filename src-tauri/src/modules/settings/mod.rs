@@ -55,6 +55,28 @@ pub fn set_default_float_cents(conn: &Connection, cents: i64) -> AppResult<()> {
     Ok(())
 }
 
+/// Impresora elegida la última vez (`printing.printer`, D46).
+pub const PRINTER: &str = "printing.printer";
+/// Escáner elegido la última vez (`scanner.device`, D46).
+pub const SCANNER: &str = "scanner.device";
+
+/// Lee un valor de texto. Vacío cuenta como que no hay.
+pub fn text(conn: &Connection, key: &str) -> AppResult<Option<String>> {
+    let value: Option<String> =
+        conn.query_row("SELECT value FROM settings WHERE key = ?1", [key], |r| r.get(0)).optional()?;
+    Ok(value.filter(|v| !v.trim().is_empty()))
+}
+
+/// Guarda un valor de texto.
+pub fn set_text(conn: &Connection, key: &str, value: &str) -> AppResult<()> {
+    conn.execute(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+        [key, value],
+    )?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -87,5 +109,16 @@ mod tests {
         assert_eq!(sound_volume(&conn).unwrap(), 70);
         conn.execute("UPDATE settings SET value = '250' WHERE key = 'sound.volume'", []).unwrap();
         assert_eq!(sound_volume(&conn).unwrap(), 100);
+    }
+
+    #[test]
+    fn recuerda_impresora_y_escaner() {
+        let conn = open_in_memory();
+        assert_eq!(text(&conn, PRINTER).unwrap(), None);
+        set_text(&conn, PRINTER, "Multifuncional").unwrap();
+        set_text(&conn, PRINTER, "Otra").unwrap();
+        assert_eq!(text(&conn, PRINTER).unwrap().as_deref(), Some("Otra"));
+        set_text(&conn, SCANNER, " ").unwrap();
+        assert_eq!(text(&conn, SCANNER).unwrap(), None);
     }
 }

@@ -629,9 +629,50 @@ export function scanPages(): Promise<ScannedPage[]> {
   return invoke<ScannedPage[]>("scan_pages");
 }
 
-/** Escanea una hoja más (tarda) y regresa todas las del escaneo. */
-export function scanPage(color: ScanColor): Promise<ScannedPage[]> {
-  return invoke<ScannedPage[]>("scan_page", { color });
+/** Escanea una hoja más (tarda) y regresa todas las del escaneo. `device`
+ * es el escáner elegido en la lista (se recuerda para la próxima). */
+export function scanPage(color: ScanColor, device: string | null): Promise<ScannedPage[]> {
+  return invoke<ScannedPage[]>("scan_page", { color, device });
+}
+
+// --- Escáneres e impresoras para elegir (D46) ---
+
+/** Lista para elegir. `supported` es falso fuera de Windows: no hay lista
+ * y se usa el cuadro de impresión de siempre. */
+export interface DeviceList<T> {
+  supported: boolean;
+  devices: T[];
+  /** El que se usará si no se elige otro (el de la última vez o el predeterminado). */
+  chosen: string | null;
+}
+
+export interface ScannerInfo {
+  id: string;
+  name: string;
+  /** Windows lo tiene activado. */
+  ready: boolean;
+}
+
+export type PrinterState = "ready" | "printing" | "offline" | "paperOut" | "paperJam" | "needsAttention" | "paused";
+
+export interface PrinterInfo {
+  name: string;
+  isDefault: boolean;
+  state: PrinterState;
+}
+
+export function scannersList(): Promise<DeviceList<ScannerInfo>> {
+  return invoke<DeviceList<ScannerInfo>>("scanners_list");
+}
+
+export function printersList(): Promise<DeviceList<PrinterInfo>> {
+  return invoke<DeviceList<PrinterInfo>>("printers_list");
+}
+
+/** Imprime lo que está en pantalla para imprimir (las hojas de "Acomodar e
+ * imprimir") sin abrir el cuadro de impresión. Solo en Windows. */
+export function printDirect(printer: string, copies: number, grayscale: boolean): Promise<void> {
+  return invoke<void>("print_direct", { printer, copies, grayscale });
 }
 
 /** Imagen JPEG de una hoja escaneada. */

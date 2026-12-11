@@ -1,10 +1,24 @@
 <script lang="ts">
   // "Escanear" (fase 2.6, D42): una hoja a la vez con el escáner de la
   // multifuncional. Las hojas se ven antes de guardar; "Guardar PDF" las junta
-  // en un solo PDF que aparece en "Por imprimir".
+  // en un solo PDF que aparece en "Por imprimir". Arriba se elige el
+  // escáner, con su estado (D46).
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
-  import { scanDiscard, scanPage, scanPageBytes, scanPages, scanSave, type ScanColor, type ScannedPage } from "../api";
+  import DevicePicker from "./DevicePicker.svelte";
+  import {
+    scanDiscard,
+    scanPage,
+    scanPageBytes,
+    scanPages,
+    scanSave,
+    scannersList,
+    type DeviceList,
+    type ScanColor,
+    type ScannedPage,
+    type ScannerInfo,
+  } from "../api";
+  import { scannerOption } from "../devices";
 
   let { onClose, onSaved }: { onClose: () => void; onSaved: (name: string) => void } = $props();
 
@@ -15,8 +29,25 @@
   let saving = $state(false);
   let error = $state<string | null>(null);
   let confirmCancel = $state(false);
+  let scanners = $state<DeviceList<ScannerInfo> | null>(null);
+  let scannersLoading = $state(false);
+  let scanner = $state<string | null>(null);
+
+  async function loadScanners() {
+    scannersLoading = true;
+    try {
+      const list = await scannersList();
+      scanners = list;
+      if (!scanner || !list.devices.some((d) => d.id === scanner)) scanner = list.chosen;
+    } catch {
+      scanners = { supported: false, devices: [], chosen: null };
+    } finally {
+      scannersLoading = false;
+    }
+  }
 
   onMount(() => {
+    loadScanners();
     scanPages()
       .then(show)
       .catch((e) => (error = String(e)));
@@ -50,7 +81,7 @@
     error = null;
     scanning = true;
     try {
-      await show(await scanPage(color));
+      await show(await scanPage(color, scanner));
     } catch (e) {
       error = String(e);
     } finally {
@@ -102,6 +133,18 @@
   <div class="dialog scan" role="dialog" aria-modal="true" aria-labelledby="scan-title">
     <div class="head">
       <h2 id="scan-title"><Icon name="scan" />Escanear</h2>
+      {#if scanners?.supported}
+        <DevicePicker
+          label="Escáner"
+          options={scanners.devices.map(scannerOption)}
+          chosen={scanner}
+          loading={scannersLoading}
+          disabled={scanning}
+          emptyText="No se encontró ningún escáner"
+          onChoose={(id) => (scanner = id)}
+          onRefresh={loadScanners}
+        />
+      {/if}
       <div class="segmented" role="group" aria-label="Color">
         <button class="seg" class:on={color === "color"} aria-pressed={color === "color"} disabled={scanning} onclick={() => (color = "color")}>
           A color
@@ -192,6 +235,9 @@
   }
   .foot {
     justify-content: flex-end;
+  }
+  .head > :global(.picker) {
+    flex: 1 1 320px;
   }
   .head h2 {
     display: flex;

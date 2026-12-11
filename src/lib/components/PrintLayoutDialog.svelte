@@ -5,11 +5,14 @@
   // completas o llenan su espacio, si van a color o en blanco y negro, y el
   // orden, giro y cuáles se quitan. "Cómo se ven" y "Impresión" cambian todas
   // las fotos, o solo la elegida si hay una. Cada hoja se puede ver en grande
-  // para acercar y recorrer la foto. Al final abre el diálogo de impresión
-  // con todas las hojas de una vez.
+  // para acercar y recorrer la foto. "Imprimir" manda todas las hojas a la
+  // impresora elegida sin abrir el cuadro de impresión (D46); "Opciones
+  // avanzadas" abre el cuadro de siempre. Fuera de Windows solo hay cuadro.
   import { onMount, tick } from "svelte";
   import Icon from "./Icon.svelte";
-  import type { PrintFile } from "../api";
+  import DevicePicker from "./DevicePicker.svelte";
+  import { printDirect, printersList, type DeviceList, type PrintFile, type PrinterInfo } from "../api";
+  import { printerOption, printerWarning } from "../devices";
   import {
     MAX_SIZE,
     PER_SHEET,
@@ -70,6 +73,14 @@
   let big = $state<number | null>(null);
   let printArea = $state<HTMLDivElement | null>(null);
   let sending = $state(false);
+  /** Impresoras de Windows (null mientras se buscan). */
+  let printers = $state<DeviceList<PrinterInfo> | null>(null);
+  let printersLoading = $state(false);
+  let printer = $state<string | null>(null);
+  let copies = $state(1);
+  let printError = $state<string | null>(null);
+  let direct = $derived(printers?.supported === true && printer !== null);
+  let printerNow = $derived(printers?.devices.find((p) => p.name === printer));
 
   let grid = $derived(gridOf(perSheet));
   let sheets = $derived.by(() => {
@@ -81,7 +92,21 @@
   let pickedItem = $derived(pickedIndex >= 0 ? items[pickedIndex] : null);
   let colorSheets = $derived(sheets.filter((sh) => sh.some((it) => inkOf(it) === "color")).length);
 
+  async function loadPrinters() {
+    printersLoading = true;
+    try {
+      const list = await printersList();
+      printers = list;
+      if (!printer || !list.devices.some((p) => p.name === printer)) printer = list.chosen;
+    } catch {
+      printers = { supported: false, devices: [], chosen: null };
+    } finally {
+      printersLoading = false;
+    }
+  }
+
   onMount(() => {
+    loadPrinters();
     (async () => {
       try {
         all = await prepareItems(files, (p) => (progress = p));
@@ -229,19 +254,43 @@
     if (drag && e.pointerId === drag.id) drag = null;
   }
 
+  /** Deja lista la hoja de impresión (imágenes giradas y cargadas). */
+  async function preparePrint() {
+    await Promise.all(items.map((it) => turnedUrl(it, turnsFor(it, perSheet, manual[it.key] ?? 0))));
+    await tick();
+    if (printArea) {
+      // La hoja de impresión va directo en <body>: al imprimir se esconde
+      // todo lo demás (app.css).
+      document.body.appendChild(printArea);
+      await imagesReady(printArea);
+    }
+  }
+
+  /** "Imprimir": directo a la impresora elegida (en Windows). */
   async function print() {
     if (items.length === 0) return;
+    if (!direct || !printer) return advanced();
     sending = true;
+    printError = null;
     try {
-      // Espera a que estén listas todas las imágenes giradas.
-      await Promise.all(items.map((it) => turnedUrl(it, turnsFor(it, perSheet, manual[it.key] ?? 0))));
-      await tick();
-      if (printArea) {
-        // La hoja de impresión va directo en <body>: al imprimir se esconde
-        // todo lo demás (app.css).
-        document.body.appendChild(printArea);
-        await imagesReady(printArea);
-      }
+      await preparePrint();
+      await printDirect(printer, copies, colorSheets === 0);
+      askPrinted = true;
+    } catch (e) {
+      printError = String(e);
+      loadPrinters();
+    } finally {
+      sending = false;
+    }
+  }
+
+  /** "Opciones avanzadas": el cuadro de impresión de siempre. */
+  async function advanced() {
+    if (items.length === 0) return;
+    sending = true;
+    printError = null;
+    try {
+      await preparePrint();
       window.print();
       askPrinted = true;
     } finally {
@@ -523,17 +572,73 @@
       {/if}
     {/if}
 
+    {#if printError}
+      <div class="infobar" role="alert">
+        <Icon name="warning" />
+        <span>{printError}</span>
+      </div>
+    {/if}
+
     <div class="foot">
       <div class="summary">
         <span class="count">{inkSummary(sheets.length, colorSheets)}</span>
         {#if sheets.length > 0 && colorSheets === 0}
-          <span class="label">En el cuadro de impresión elige también "Blanco y negro" para no gastar tinta de color.</span>
+          <span class="label">
+            {direct
+              ? "Se imprime en blanco y negro para no gastar tinta de color."
+              : 'En el cuadro de impresión elige también "Blanco y negro" para no gastar tinta de color.'}
+          </span>
+        {/if}
+        {#if direct && printerWarning(printerNow)}
+          <span class="label printer-warn">
+            <Icon name="warning" size={20} />
+            {printerWarning(printerNow)}
+          </span>
         {/if}
       </div>
-      <button class="btn btn-primary" disabled={progress !== null || items.length === 0 || sending} onclick={print}>
-        <Icon name="printer" />
-        {sending ? "Abriendo…" : `Imprimir ${sheetsText(sheets.length)}`}
-      </button>
+      <div class="send">
+        {#if printers?.supported}
+          <DevicePicker
+            label="Impresora"
+            up
+            options={printers.devices.map(printerOption)}
+            chosen={printer}
+            loading={printersLoading}
+            disabled={sending}
+            emptyText="No se encontró ninguna impresora"
+            onChoose={(id) => (printer = id)}
+            onRefresh={loadPrinters}
+          />
+          <div class="copies" role="group" aria-label="Copias">
+            <span class="label">Copias</span>
+            <div class="stepper">
+              <button class="btn icon-only" aria-label="Una copia menos" disabled={copies <= 1 || sending} onclick={() => (copies -= 1)}>
+                <Icon name="minus" />
+              </button>
+              <span class="n">{copies}</span>
+              <button class="btn icon-only" aria-label="Una copia más" disabled={copies >= 99 || sending} onclick={() => (copies += 1)}>
+                <Icon name="plus" />
+              </button>
+            </div>
+          </div>
+        {/if}
+        <div class="go">
+          <button class="btn btn-primary" disabled={progress !== null || items.length === 0 || sending || (printers?.supported && printersLoading && !printer)} onclick={print}>
+            <Icon name="printer" />
+            {#if sending}
+              {direct ? "Mandando a imprimir…" : "Abriendo…"}
+            {:else}
+              Imprimir {sheetsText(sheets.length)}{direct && copies > 1 ? `, ${copies} copias` : ""}
+            {/if}
+          </button>
+          {#if direct}
+            <button class="advanced" disabled={progress !== null || items.length === 0 || sending} onclick={advanced}>
+              <Icon name="sliders-horizontal" size={20} />
+              Opciones avanzadas
+            </button>
+          {/if}
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -856,7 +961,72 @@
   .summary {
     display: flex;
     flex-direction: column;
+    flex: 1 1 260px;
     gap: 2px;
+    min-width: 0;
+  }
+  .printer-warn {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    color: var(--color-warning-ink);
+  }
+  .printer-warn :global(.icon) {
+    color: var(--color-warning-icon);
+  }
+  .send {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: flex-end;
+    gap: var(--space-3);
+  }
+  .send > :global(.picker) {
+    flex: 0 1 440px;
+    min-width: 300px;
+  }
+  .copies {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .copies .label {
+    font-size: var(--text-label);
+  }
+  .stepper {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .stepper .n {
+    min-width: 2.5ch;
+    text-align: center;
+    font-size: var(--text-item);
+    font-weight: var(--weight-semibold);
+  }
+  .go {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-1);
+  }
+  .advanced {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    padding: var(--space-1);
+    border: none;
+    background: none;
+    color: var(--color-accent);
+    font: inherit;
+    font-size: var(--text-label);
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .advanced:disabled {
+    color: var(--color-muted-foreground);
+    cursor: default;
   }
   .ask {
     width: min(640px, 100%);
