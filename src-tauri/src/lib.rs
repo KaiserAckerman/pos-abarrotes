@@ -154,6 +154,8 @@ pub fn run() {
             commands::scan_pages,
             commands::scan_page,
             commands::scanners_list,
+            commands::scan_move,
+            commands::scan_edit,
             commands::printers_list,
             commands::print_direct,
             commands::print_file_pdf,

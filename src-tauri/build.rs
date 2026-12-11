@@ -54,6 +54,8 @@ fn main() {
             "scan_pages",
             "scan_page",
             "scanners_list",
+            "scan_move",
+            "scan_edit",
             "printers_list",
             "print_direct",
             "print_file_pdf",

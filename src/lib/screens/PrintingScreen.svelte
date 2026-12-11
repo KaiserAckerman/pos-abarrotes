@@ -380,7 +380,7 @@
             </button>
             {#if f.status === "pending"}
               {#if canPrint(f)}
-                <button class="btn" onclick={() => print([f])}>
+                <button class="btn btn-primary" onclick={() => print([f])}>
                   <Icon name="printer" />
                   Imprimir
                 </button>
@@ -511,7 +511,7 @@
   }
   .actions .btn:not(.btn-primary) :global(.icon),
   .list-head .btn :global(.icon),
-  .row-actions .btn :global(.icon) {
+  .row-actions .btn:not(.btn-primary) :global(.icon) {
     color: var(--color-accent);
   }
   .hint {

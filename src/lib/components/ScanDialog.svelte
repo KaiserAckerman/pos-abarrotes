@@ -2,12 +2,16 @@
   // "Escanear" (fase 2.6, D42): una hoja a la vez con el escáner de la
   // multifuncional. Las hojas se ven antes de guardar; "Guardar PDF" las junta
   // en un solo PDF que aparece en "Por imprimir". Arriba se elige el
-  // escáner, con su estado (D46).
+  // escáner, con su estado (D46). Cada hoja se puede mover antes o después,
+  // y ver en grande para girarla o recortarla. Mientras escanea, una barra
+  // dice cuánto falta, calculado con lo que tardaron las hojas anteriores.
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
   import DevicePicker from "./DevicePicker.svelte";
   import {
     scanDiscard,
+    scanEdit,
+    scanMove,
     scanPage,
     scanPageBytes,
     scanPages,
@@ -15,6 +19,7 @@
     scannersList,
     type DeviceList,
     type ScanColor,
+    type ScanCrop,
     type ScannedPage,
     type ScannerInfo,
   } from "../api";
@@ -77,16 +82,134 @@
     }
   }
 
+  // --- Cuánto falta ---
+
+  /** Segundos que tardó una hoja, en promedio (se guarda en esta computadora). */
+  const SECONDS_KEY = "pos.scanSeconds";
+  function expectedSeconds(): number {
+    const saved = Number(localStorage.getItem(SECONDS_KEY));
+    return saved > 3 && saved < 300 ? saved : 25;
+  }
+  let expected = $state(25);
+  let elapsed = $state(0);
+  let progressTimer: ReturnType<typeof setInterval> | null = null;
+  let progress = $derived(Math.min(elapsed / expected, 0.95));
+  let remaining = $derived(Math.max(Math.round(expected - elapsed), 0));
+
   async function scan() {
     error = null;
     scanning = true;
+    expected = expectedSeconds();
+    elapsed = 0;
+    const started = performance.now();
+    progressTimer = setInterval(() => (elapsed = (performance.now() - started) / 1000), 250);
     try {
       await show(await scanPage(color, scanner));
+      const took = (performance.now() - started) / 1000;
+      // Promedio que se va ajustando, para no brincar por una hoja lenta.
+      localStorage.setItem(SECONDS_KEY, String(Math.round(expected * 0.5 + took * 0.5)));
     } catch (e) {
       error = String(e);
     } finally {
+      if (progressTimer) clearInterval(progressTimer);
+      progressTimer = null;
       scanning = false;
     }
+  }
+
+  // --- Orden y cambios de cada hoja ---
+
+  let busy = $state(false);
+  /** Hoja que se ve en grande, o null. */
+  let big = $state<string | null>(null);
+  let bigIndex = $derived(big ? pages.findIndex((p) => p.id === big) : -1);
+  /** Recorte que se está marcando, en fracciones de la imagen. */
+  let cropping = $state(false);
+  let crop = $state<ScanCrop | null>(null);
+  let bigImg = $state<HTMLImageElement | null>(null);
+  let dragFrom: { x: number; y: number; id: number } | null = null;
+
+  async function move(id: string, delta: number) {
+    const i = pages.findIndex((p) => p.id === id);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= pages.length) return;
+    error = null;
+    busy = true;
+    try {
+      const other = pages[j].id;
+      const list = await scanMove(id, delta);
+      // Los archivos se intercambiaron: también sus imágenes.
+      const a = urls[id];
+      const b = urls[other];
+      urls = { ...urls, [id]: b, [other]: a };
+      if (big === id) big = other;
+      await show(list);
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  /** Gira o recorta y vuelve a cargar su imagen. */
+  async function edit(id: string, turns: number, area: ScanCrop | null) {
+    error = null;
+    busy = true;
+    try {
+      const list = await scanEdit(id, turns, area);
+      if (urls[id]) URL.revokeObjectURL(urls[id]);
+      const { [id]: _, ...rest } = urls;
+      urls = rest;
+      await show(list);
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  function openBig(id: string) {
+    big = id;
+    cropping = false;
+    crop = null;
+  }
+
+  function fraction(e: PointerEvent) {
+    const r = bigImg!.getBoundingClientRect();
+    return {
+      x: Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1),
+      y: Math.min(Math.max((e.clientY - r.top) / r.height, 0), 1),
+    };
+  }
+
+  function cropStart(e: PointerEvent) {
+    if (!cropping || !bigImg) return;
+    const p = fraction(e);
+    dragFrom = { ...p, id: e.pointerId };
+    crop = { x: p.x, y: p.y, w: 0, h: 0 };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+  }
+
+  function cropMove(e: PointerEvent) {
+    if (!dragFrom || e.pointerId !== dragFrom.id) return;
+    const p = fraction(e);
+    crop = {
+      x: Math.min(dragFrom.x, p.x),
+      y: Math.min(dragFrom.y, p.y),
+      w: Math.abs(p.x - dragFrom.x),
+      h: Math.abs(p.y - dragFrom.y),
+    };
+  }
+
+  function cropEnd(e: PointerEvent) {
+    if (dragFrom && e.pointerId === dragFrom.id) dragFrom = null;
+  }
+
+  async function applyCrop() {
+    if (!big || !crop || crop.w < 0.05 || crop.h < 0.05) return;
+    await edit(big, 0, crop);
+    cropping = false;
+    crop = null;
   }
 
   async function remove(id: string) {
@@ -171,24 +294,43 @@
     <div class="pages">
       {#each pages as p, i (p.id)}
         <figure class="page">
-          {#if urls[p.id]}
-            <img src={urls[p.id]} alt="Hoja {i + 1}" />
-          {:else}
-            <span class="label">Hoja {i + 1}</span>
-          {/if}
-          <figcaption>
+          <button class="shot" title="Ver en grande" aria-label="Ver la hoja {i + 1} en grande" onclick={() => openBig(p.id)}>
+            {#if urls[p.id]}
+              <img src={urls[p.id]} alt="Hoja {i + 1}" />
+            {:else}
+              <span class="label">Hoja {i + 1}</span>
+            {/if}
+            <span class="expand"><Icon name="arrows-out" size={22} /></span>
+          </button>
+          <div class="caption">
             <span>Hoja {i + 1}</span>
-            <button class="btn small" disabled={scanning || saving} onclick={() => remove(p.id)}>
+            <button class="btn small" disabled={scanning || saving || busy} onclick={() => remove(p.id)}>
               <Icon name="trash" size={22} />
               Quitar
             </button>
-          </figcaption>
+          </div>
+          {#if pages.length > 1}
+            <div class="order">
+              <button class="btn small" disabled={i === 0 || scanning || saving || busy} onclick={() => move(p.id, -1)}>
+                <Icon name="arrow-left" size={22} />
+                Antes
+              </button>
+              <button class="btn small" disabled={i === pages.length - 1 || scanning || saving || busy} onclick={() => move(p.id, 1)}>
+                Después
+                <Icon name="arrow-right" size={22} />
+              </button>
+            </div>
+          {/if}
         </figure>
       {/each}
-      <button class="btn add" disabled={scanning || saving} onclick={scan}>
+      <button class="btn add" disabled={scanning || saving || busy} onclick={scan}>
         <Icon name="scan" size={40} />
         {#if scanning}
-          Escaneando… puede tardar hasta un minuto
+          <span class="progress" role="progressbar" aria-label="Escaneando" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(progress * 100)}>
+            <span class="fill" style:width="{progress * 100}%"></span>
+          </span>
+          <span>Escaneando…</span>
+          <span class="label">{remaining > 2 ? `Faltan unos ${remaining} segundos` : "Ya casi termina"}</span>
         {:else}
           {pages.length === 0 ? "Escanear hoja" : "Escanear otra hoja"}
         {/if}
@@ -216,6 +358,87 @@
     </div>
   </div>
 </div>
+
+{#if big && bigIndex >= 0}
+  <div class="overlay">
+    <div class="dialog bigview" role="dialog" aria-modal="true" aria-labelledby="big-title">
+      <div class="big-head">
+        <h2 id="big-title">Hoja {bigIndex + 1} de {pages.length}</h2>
+        <div class="nav">
+          <button class="btn" disabled={bigIndex <= 0 || busy || cropping} onclick={() => openBig(pages[bigIndex - 1].id)}>
+            <Icon name="caret-left" />
+            Anterior
+          </button>
+          <button class="btn" disabled={bigIndex >= pages.length - 1 || busy || cropping} onclick={() => openBig(pages[bigIndex + 1].id)}>
+            Siguiente
+            <Icon name="caret-right" />
+          </button>
+        </div>
+      </div>
+      <div class="big-body">
+        <div
+          class="crop-area"
+          class:cropping
+          onpointerdown={cropStart}
+          onpointermove={cropMove}
+          onpointerup={cropEnd}
+          onpointercancel={cropEnd}
+          role="presentation"
+        >
+          {#if urls[big]}
+            <img bind:this={bigImg} src={urls[big]} alt="Hoja {bigIndex + 1}" draggable="false" />
+          {/if}
+          {#if cropping && crop && crop.w > 0 && crop.h > 0}
+            <span
+              class="crop-box"
+              style:left="{crop.x * 100}%"
+              style:top="{crop.y * 100}%"
+              style:width="{crop.w * 100}%"
+              style:height="{crop.h * 100}%"
+            ></span>
+          {/if}
+        </div>
+      </div>
+      {#if error}
+        <div class="infobar" role="alert">
+          <Icon name="warning" />
+          <span>{error}</span>
+        </div>
+      {/if}
+      <div class="big-foot">
+        {#if cropping}
+          <span class="label grow">Arrastra sobre la hoja para marcar la parte que se queda.</span>
+          <button class="btn" disabled={busy} onclick={() => ((cropping = false), (crop = null))}>
+            <Icon name="x" />
+            No recortar
+          </button>
+          <button class="btn btn-primary" disabled={busy || !crop || crop.w < 0.05 || crop.h < 0.05} onclick={applyCrop}>
+            <Icon name="crop" />
+            Recortar
+          </button>
+        {:else}
+          <button class="btn" disabled={busy} onclick={() => big && edit(big, 3, null)}>
+            <Icon name="arrow-counter-clockwise" />
+            Girar a la izquierda
+          </button>
+          <button class="btn" disabled={busy} onclick={() => big && edit(big, 1, null)}>
+            <Icon name="arrow-clockwise" />
+            Girar a la derecha
+          </button>
+          <button class="btn" disabled={busy} onclick={() => ((cropping = true), (crop = null))}>
+            <Icon name="crop" />
+            Recortar
+          </button>
+          <span class="grow"></span>
+          <button class="btn btn-primary" disabled={busy} onclick={() => (big = null)}>
+            <Icon name="check" />
+            Listo
+          </button>
+        {/if}
+      </div>
+    </div>
+  </div>
+{/if}
 
 <style>
   .scan {
@@ -293,17 +516,129 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    width: 190px;
+    width: 210px;
     margin: 0;
   }
-  .page img {
-    width: 190px;
-    height: 246px;
-    object-fit: contain;
+  .shot {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 210px;
+    height: 272px;
+    padding: 0;
+    border: none;
     background: #ffffff;
     box-shadow: var(--shadow-card);
+    cursor: zoom-in;
   }
-  figcaption {
+  .shot img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .expand {
+    position: absolute;
+    top: var(--space-1);
+    right: var(--space-1);
+    display: inline-flex;
+    padding: var(--space-1);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-card);
+    color: var(--color-accent);
+  }
+  .order {
+    display: flex;
+    gap: var(--space-1);
+  }
+  .order .btn {
+    flex: 1;
+    min-width: 0;
+    gap: 4px;
+    padding: 0 var(--space-1);
+    font-size: var(--text-label);
+  }
+  .progress {
+    position: relative;
+    display: block;
+    width: 80%;
+    height: 10px;
+    overflow: hidden;
+    border-radius: 5px;
+    background: var(--color-divider);
+  }
+  .progress .fill {
+    position: absolute;
+    inset: 0 auto 0 0;
+    background: var(--color-accent);
+    transition: width 0.25s linear;
+  }
+  .bigview {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    width: min(1000px, 100%);
+    height: calc(100vh - 2 * var(--space-5));
+  }
+  .big-head,
+  .big-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+  }
+  .big-head h2 {
+    margin: 0;
+  }
+  .nav {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .big-foot .btn:not(.btn-primary) :global(.icon),
+  .nav .btn :global(.icon) {
+    color: var(--color-accent);
+  }
+  .grow {
+    flex: 1;
+  }
+  .big-body {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    padding: var(--space-3);
+    border-radius: var(--radius-control);
+    background: var(--color-muted);
+  }
+  .crop-area {
+    position: relative;
+    display: inline-flex;
+    overflow: hidden;
+    max-width: 100%;
+    max-height: 100%;
+    touch-action: none;
+  }
+  .crop-area img {
+    display: block;
+    max-width: 100%;
+    max-height: calc(100vh - 2 * var(--space-5) - 220px);
+    background: #ffffff;
+    box-shadow: var(--shadow-card);
+    user-select: none;
+  }
+  .crop-area.cropping {
+    cursor: crosshair;
+  }
+  .crop-box {
+    position: absolute;
+    border: 2px solid var(--color-accent);
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+  }
+  .caption {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -318,8 +653,8 @@
     align-items: center;
     justify-content: center;
     gap: var(--space-2);
-    width: 190px;
-    height: 246px;
+    width: 210px;
+    height: 272px;
     border-style: dashed;
     text-align: center;
     white-space: normal;

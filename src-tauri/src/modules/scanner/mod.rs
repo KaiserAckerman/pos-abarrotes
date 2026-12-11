@@ -184,6 +184,77 @@ pub fn discard(dir: &Path, only: Option<&str>) -> AppResult<()> {
     Ok(())
 }
 
+/// Mueve una hoja antes (`delta` negativo) o después en el orden del PDF.
+/// El orden es el de los nombres, así que se intercambian los archivos.
+pub fn move_page(dir: &Path, id: &str, delta: i32) -> AppResult<()> {
+    let list = pages(dir)?;
+    let Some(from) = list.iter().position(|p| p.id == id) else {
+        return Err(AppError::User("Esa hoja ya no está.".into()));
+    };
+    let to = (from as i64 + delta as i64).clamp(0, list.len() as i64 - 1) as usize;
+    if to == from {
+        return Ok(());
+    }
+    // Se va recorriendo de una en una para que las demás conserven su orden.
+    let step: i64 = if to > from { 1 } else { -1 };
+    let mut at = from;
+    while at != to {
+        let next = (at as i64 + step) as usize;
+        let (a, b) = (dir.join(&list[at].id), dir.join(&list[next].id));
+        let tmp = dir.join("cambiando.tmp");
+        std::fs::rename(&a, &tmp)?;
+        std::fs::rename(&b, &a)?;
+        std::fs::rename(&tmp, &b)?;
+        at = next;
+    }
+    Ok(())
+}
+
+/// Recorte de una hoja, en fracciones de su ancho y alto (0 a 1).
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+pub struct Crop {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+/// Recorta (si se pide) y gira `turns` cuartos de vuelta a la derecha una
+/// hoja escaneada, y la vuelve a guardar como JPEG.
+pub fn edit_page(path: &Path, turns: u8, crop: Option<Crop>) -> AppResult<()> {
+    let bytes = std::fs::read(path)?;
+    let mut img = image::load_from_memory(&bytes).map_err(|e| {
+        tracing::warn!(error = %e, "no se pudo leer la hoja para cambiarla");
+        AppError::User("No se pudo cambiar esta hoja.".into())
+    })?;
+    if let Some(c) = crop {
+        let (w, h) = (img.width() as f64, img.height() as f64);
+        let x0 = (c.x.clamp(0.0, 1.0) * w).round() as u32;
+        let y0 = (c.y.clamp(0.0, 1.0) * h).round() as u32;
+        let x1 = ((c.x + c.w).clamp(0.0, 1.0) * w).round() as u32;
+        let y1 = ((c.y + c.h).clamp(0.0, 1.0) * h).round() as u32;
+        if x1 <= x0 + 20 || y1 <= y0 + 20 {
+            return Err(AppError::User("El recorte es demasiado chico.".into()));
+        }
+        img = img.crop_imm(x0, y0, x1 - x0, y1 - y0);
+    }
+    img = match turns % 4 {
+        1 => img.rotate90(),
+        2 => img.rotate180(),
+        3 => img.rotate270(),
+        _ => img,
+    };
+    let mut out = Vec::new();
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 92);
+    let written = if img.color().has_color() { img.to_rgb8().write_with_encoder(encoder) } else { img.to_luma8().write_with_encoder(encoder) };
+    written.map_err(|e| {
+        tracing::warn!(error = %e, "no se pudo guardar la hoja cambiada");
+        AppError::User("No se pudo cambiar esta hoja.".into())
+    })?;
+    std::fs::write(path, out)?;
+    Ok(())
+}
+
 /// Lo que se necesita de un JPEG para meterlo a un PDF.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JpegInfo {
@@ -388,6 +459,12 @@ try {
 }
 "#;
 
+/// El código de una respuesta `ERR:<código>`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn error_code(text: &str) -> Option<u32> {
+    text.lines().next()?.trim().strip_prefix("ERR:").and_then(|h| u32::from_str_radix(h.trim(), 16).ok())
+}
+
 /// Qué decirle a la persona según lo que contestó el script.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn explain(output: &str) -> Result<(), String> {
@@ -426,8 +503,8 @@ pub fn explain(output: &str) -> Result<(), String> {
 /// un minuto): se llama desde otro hilo. `device` es el escáner elegido en la
 /// lista (si no hay, el primero).
 ///
-/// Primero con el sistema de Windows, en un proceso aparte (`helper`). Si
-/// el escáner está ocupado se espera un momento y se intenta una vez más.
+/// Primero con el sistema de Windows, en un proceso aparte (`helper`), hasta
+/// tres veces con unos segundos entre una y otra.
 /// Si ahí no hay escáner, o falla con un error que no es del escáner
 /// (papel, tapa, ocupado), se intenta con WIA. Si los dos fallan se explica
 /// el primer error.
@@ -437,11 +514,26 @@ pub fn scan_page(out: &Path, color: ScanColor, device: Option<&str>) -> AppResul
     let mut winrt_error: Option<String> = None;
     if let Some(dev) = pick_scanner(&list, device) {
         let tmp = out.with_extension("tmp");
-        let mut answer = scan_in_helper(&dev.id, color, &tmp);
-        if answer.as_ref().err().map(String::as_str) == Some("ERR:80210006") {
-            tracing::info!("el escáner está ocupado; se intenta otra vez en 3 segundos");
-            std::thread::sleep(std::time::Duration::from_secs(3));
-            answer = scan_in_helper(&dev.id, color, &tmp);
+        // Hasta tres intentos: la multifuncional a veces no está lista para la
+        // siguiente hoja justo después de terminar una. Entre intentos se
+        // espera un poco y se cambia el orden (vidrio o automático).
+        let plan = [(0, "vidrio"), (4, "auto"), (8, "vidrio")];
+        let mut answer = Err(String::new());
+        for (n, (wait, order)) in plan.iter().enumerate() {
+            if n > 0 {
+                let code = answer.as_ref().err().and_then(|t: &String| error_code(t));
+                // Papel, tapa, cancelado: otro intento no lo arregla (ocupado sí).
+                if code.is_some_and(|c| winrt::is_device_error(c) && c != 0x8021_0006 && c != 0x8021_000D) {
+                    break;
+                }
+                tracing::info!(intento = n + 1, "se intenta escanear otra vez en {wait} segundos");
+                std::thread::sleep(std::time::Duration::from_secs(*wait));
+            }
+            answer = scan_in_helper(&dev.id, color, &tmp, order);
+            match &answer {
+                Ok(_) => break,
+                Err(text) => tracing::warn!(intento = n + 1, scanner = %dev.name, answer = %text, "falló el escaneo con Windows"),
+            }
         }
         let saved = match answer {
             Ok(file) => std::fs::read(&file).map_err(AppError::from).and_then(|b| to_jpeg(&b)).and_then(|jpeg| {
@@ -449,15 +541,15 @@ pub fn scan_page(out: &Path, color: ScanColor, device: Option<&str>) -> AppResul
                 Ok(())
             }),
             Err(text) => {
-                tracing::warn!(answer = %text, scanner = %dev.name, "falló el escaneo con Windows");
-                let code = text.strip_prefix("ERR:").and_then(|h| u32::from_str_radix(h, 16).ok());
+                let code = error_code(&text);
                 // Errores del escáner (papel, tapa, ocupado, cancelado): WIA
                 // no lo arreglaría.
+                let first_line = text.lines().next().unwrap_or("").to_string();
                 if code.is_some_and(winrt::is_device_error) {
                     let _ = std::fs::remove_dir_all(&tmp);
-                    return Err(AppError::User(explain(&text).unwrap_err()));
+                    return Err(AppError::User(explain(&first_line).unwrap_err()));
                 }
-                winrt_error = Some(text);
+                winrt_error = Some(first_line);
                 Ok(())
             }
         };
@@ -479,7 +571,7 @@ pub fn scan_page(out: &Path, color: ScanColor, device: Option<&str>) -> AppResul
 /// Corre `pos-abarrotes --escanear` y espera (hasta 3 minutos). Regresa el
 /// archivo escaneado, o el texto `ERR:<código>`.
 #[cfg(windows)]
-fn scan_in_helper(id: &str, color: ScanColor, tmp: &Path) -> Result<PathBuf, String> {
+fn scan_in_helper(id: &str, color: ScanColor, tmp: &Path, order: &str) -> Result<PathBuf, String> {
     use std::io::Read;
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -494,6 +586,7 @@ fn scan_in_helper(id: &str, color: ScanColor, tmp: &Path) -> Result<PathBuf, Str
         .arg(HELPER_FLAG)
         .args([id, color_arg, &DPI.to_string()])
         .arg(tmp)
+        .arg(order)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
@@ -522,8 +615,9 @@ fn scan_in_helper(id: &str, color: ScanColor, tmp: &Path) -> Result<PathBuf, Str
     let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
     match lines.next() {
         Some("OK") => lines.next().map(PathBuf::from).ok_or_else(|| "ERR:80004005".to_string()),
-        Some(err) if err.starts_with("ERR:") => Err(err.to_string()),
-        _ => Err("ERR:80004005".into()),
+        // Todo el texto (código, mensaje y notas de cada paso) para el registro.
+        Some(err) if err.starts_with("ERR:") => Err(text.trim().to_string()),
+        _ => Err(format!("ERR:80004005\nrespuesta inesperada: {}", text.trim())),
     }
 }
 
@@ -537,21 +631,25 @@ pub const HELPER_FLAG: &str = "--escanear";
 /// salida.
 #[cfg(windows)]
 pub fn helper(args: &[String]) -> i32 {
-    let [id, color, dpi, folder] = args else {
+    let [id, color, dpi, folder, rest @ ..] = args else {
         println!("ERR:80070057");
         return 2;
     };
     let color = if color == "gray" { ScanColor::Gray } else { ScanColor::Color };
     let dpi = dpi.parse().unwrap_or(DPI);
-    match winrt::scan(id, color, dpi, Path::new(folder)) {
+    let order = if rest.first().map(String::as_str) == Some("auto") { winrt::Order::AutoFirst } else { winrt::Order::FlatbedFirst };
+    match winrt::scan(id, color, dpi, Path::new(folder), order) {
         Ok(path) => {
             println!("OK");
             println!("{}", path.display());
             0
         }
-        Err(e) => {
-            println!("ERR:{:08X}", e.code().0 as u32);
-            println!("{}", e.message());
+        Err(f) => {
+            println!("ERR:{:08X}", f.error.code().0 as u32);
+            println!("{}", f.error.message());
+            for note in f.notes {
+                println!("nota: {note}");
+            }
             1
         }
     }
@@ -681,6 +779,42 @@ mod tests {
         let same = fake_jpeg(5, 5, 3);
         assert_eq!(to_jpeg(&same).unwrap(), same);
         assert!(to_jpeg(b"basura").is_err());
+    }
+
+    fn real_jpeg(w: u32, h: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        image::RgbImage::from_pixel(w, h, image::Rgb([10, 200, 10]))
+            .write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Jpeg)
+            .unwrap();
+        out
+    }
+
+    #[test]
+    fn mueve_gira_y_recorta_hojas() {
+        let dir = std::env::temp_dir().join(format!("pos-escaneo-orden-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for w in [100u32, 200, 300] {
+            std::fs::write(next_page_path(&dir).unwrap(), real_jpeg(w, 400)).unwrap();
+        }
+        let widths = |d: &Path| pages(d).unwrap().iter().map(|p| p.width).collect::<Vec<_>>();
+        // La primera hasta el final.
+        move_page(&dir, "hoja-001.jpg", 5).unwrap();
+        assert_eq!(widths(&dir), [200, 300, 100]);
+        move_page(&dir, "hoja-003.jpg", -1).unwrap();
+        assert_eq!(widths(&dir), [200, 100, 300]);
+        assert!(move_page(&dir, "hoja-009.jpg", 1).is_err());
+        assert!(!dir.join("cambiando.tmp").exists());
+
+        let first = dir.join("hoja-001.jpg");
+        edit_page(&first, 1, None).unwrap();
+        let p = &pages(&dir).unwrap()[0];
+        assert_eq!((p.width, p.height), (400, 200));
+        edit_page(&first, 0, Some(Crop { x: 0.25, y: 0.0, w: 0.5, h: 1.0 })).unwrap();
+        let p = &pages(&dir).unwrap()[0];
+        assert_eq!((p.width, p.height), (200, 200));
+        assert!(edit_page(&first, 0, Some(Crop { x: 0.5, y: 0.5, w: 0.01, h: 0.01 })).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

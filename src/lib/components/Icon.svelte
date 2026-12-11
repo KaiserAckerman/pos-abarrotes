@@ -60,6 +60,7 @@
   import caretRight from "@phosphor-icons/core/assets/regular/caret-right.svg?raw";
   import scan from "@phosphor-icons/core/assets/regular/scan.svg?raw";
   import caretDown from "@phosphor-icons/core/assets/regular/caret-down.svg?raw";
+  import crop from "@phosphor-icons/core/assets/regular/crop.svg?raw";
   import slidersHorizontal from "@phosphor-icons/core/assets/regular/sliders-horizontal.svg?raw";
 
   const icons = {
@@ -123,6 +124,7 @@
     scan,
     "caret-down": caretDown,
     "sliders-horizontal": slidersHorizontal,
+    crop,
   } as const;
 
   export type IconName = keyof typeof icons;

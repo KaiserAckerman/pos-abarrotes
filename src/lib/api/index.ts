@@ -686,6 +686,24 @@ export function scanPageBytes(id: string): Promise<ArrayBuffer> {
   return invoke<ArrayBuffer>("scan_page_bytes", { id });
 }
 
+/** Mueve una hoja antes (delta negativo) o después en el PDF. */
+export function scanMove(id: string, delta: number): Promise<ScannedPage[]> {
+  return invoke<ScannedPage[]>("scan_move", { id, delta });
+}
+
+/** Recorte en fracciones (0 a 1) del ancho y alto de la hoja. */
+export interface ScanCrop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** Gira (cuartos de vuelta a la derecha) o recorta una hoja escaneada. */
+export function scanEdit(id: string, turns: number, crop: ScanCrop | null): Promise<ScannedPage[]> {
+  return invoke<ScannedPage[]>("scan_edit", { id, turns, crop });
+}
+
 /** Quita una hoja, o todas si no se dice cuál. */
 export function scanDiscard(id: string | null): Promise<ScannedPage[]> {
   return invoke<ScannedPage[]>("scan_discard", { id });

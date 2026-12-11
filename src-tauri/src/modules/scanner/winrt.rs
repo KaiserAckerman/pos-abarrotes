@@ -89,24 +89,85 @@ fn configure_auto(scanner: &ImageScanner) -> windows::core::Result<()> {
     Ok(())
 }
 
-/// Escanea una hoja con el escáner `id` y deja el archivo en `folder`.
-/// Primero intenta con el vidrio y los ajustes pedidos; si falla, con
-/// "Configuración automática" (lo que hace la app Escáner de Windows).
-/// Regresa la ruta del archivo que dejó el escáner.
-pub fn scan(id: &str, color: ScanColor, dpi: u32, folder: &Path) -> windows::core::Result<PathBuf> {
-    init();
-    let scanner = ImageScanner::FromIdAsync(&HSTRING::from(id))?.join()?;
-    let target = StorageFolder::GetFolderFromPathAsync(&HSTRING::from(folder.to_string_lossy().as_ref()))?.join()?;
+/// Por qué falló un escaneo: el error y lo que pasó en cada paso (para el
+/// registro, porque este código corre en un proceso aparte sin registro).
+pub struct Failure {
+    pub error: Error,
+    pub notes: Vec<String>,
+}
 
+/// En qué orden probar las partes del escáner.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Order {
+    /// Primero el vidrio con los ajustes pedidos, luego automático.
+    FlatbedFirst,
+    /// Primero "Configuración automática" (lo que hace la app Escáner).
+    AutoFirst,
+}
+
+fn describe(e: &Error) -> String {
+    format!("{:08X} {}", e.code().0 as u32, e.message())
+}
+
+/// Escanea una hoja con el escáner `id` y deja el archivo en `folder`.
+/// Prueba con el vidrio y los ajustes pedidos y con "Configuración
+/// automática" (lo que hace la app Escáner de Windows), en el orden de
+/// `order`. Regresa la ruta del archivo que dejó el escáner.
+pub fn scan(id: &str, color: ScanColor, dpi: u32, folder: &Path, order: Order) -> Result<PathBuf, Failure> {
+    let mut notes = Vec::new();
+    init();
+    let fail = |step: &str, e: Error, mut notes: Vec<String>| {
+        notes.push(format!("{step}: {}", describe(&e)));
+        Failure { error: e, notes }
+    };
+    let opening = match ImageScanner::FromIdAsync(&HSTRING::from(id)) {
+        Ok(op) => {
+            let r = op.join().map_err(|e| match op.ErrorCode() {
+                Ok(code) if code.is_err() => Error::from(code),
+                _ => e,
+            });
+            let _ = op.Close();
+            r
+        }
+        Err(e) => Err(e),
+    };
+    let scanner = match opening {
+        Ok(s) => s,
+        Err(e) => return Err(fail("abrir el escáner", e, notes)),
+    };
+    let target = match StorageFolder::GetFolderFromPathAsync(&HSTRING::from(folder.to_string_lossy().as_ref()))
+        .and_then(|op| op.join())
+    {
+        Ok(t) => t,
+        Err(e) => return Err(fail("abrir la carpeta", e, notes)),
+    };
+
+    let flatbed = scanner.IsScanSourceSupported(ImageScannerScanSource::Flatbed).unwrap_or(false);
+    let auto = scanner.IsScanSourceSupported(ImageScannerScanSource::AutoConfigured).unwrap_or(false);
     let mut sources = Vec::new();
-    if scanner.IsScanSourceSupported(ImageScannerScanSource::Flatbed).unwrap_or(false) {
-        sources.push(ImageScannerScanSource::Flatbed);
-    }
-    if scanner.IsScanSourceSupported(ImageScannerScanSource::AutoConfigured).unwrap_or(false) {
-        sources.push(ImageScannerScanSource::AutoConfigured);
+    match order {
+        Order::FlatbedFirst => {
+            if flatbed {
+                sources.push(ImageScannerScanSource::Flatbed);
+            }
+            if auto {
+                sources.push(ImageScannerScanSource::AutoConfigured);
+            }
+        }
+        Order::AutoFirst => {
+            if auto {
+                sources.push(ImageScannerScanSource::AutoConfigured);
+            }
+            if flatbed {
+                sources.push(ImageScannerScanSource::Flatbed);
+            }
+        }
     }
     if sources.is_empty() {
-        sources.push(scanner.DefaultScanSource()?);
+        match scanner.DefaultScanSource() {
+            Ok(s) => sources.push(s),
+            Err(e) => return Err(fail("parte del escáner", e, notes)),
+        }
     }
 
     let mut first: Option<Error> = None;
@@ -115,6 +176,13 @@ pub fn scan(id: &str, color: ScanColor, dpi: u32, folder: &Path) -> windows::cor
             // Papel, tapa, ocupado: con otra configuración sería igual.
             break;
         }
+        let name = if source == ImageScannerScanSource::Flatbed {
+            "vidrio"
+        } else if source == ImageScannerScanSource::AutoConfigured {
+            "automático"
+        } else {
+            "predeterminado"
+        };
         let prepared = if source == ImageScannerScanSource::Flatbed {
             configure_flatbed(&scanner, color, dpi)
         } else if source == ImageScannerScanSource::AutoConfigured {
@@ -123,35 +191,53 @@ pub fn scan(id: &str, color: ScanColor, dpi: u32, folder: &Path) -> windows::cor
             Ok(())
         };
         if let Err(e) = prepared {
-            tracing::warn!(error = ?e, source = source.0, "el escáner no aceptó los ajustes");
+            notes.push(format!("{name}: no aceptó los ajustes ({})", describe(&e)));
         }
-        match scanner.ScanFilesToFolderAsync(source, &target).and_then(|op| {
+        let attempt = scanner.ScanFilesToFolderAsync(source, &target).and_then(|op| {
             let result = op.join();
             // Si falló, el código de verdad está en ErrorCode: GetResults
             // solo dice 80000019 ("no se empezó bien").
-            let result = result.map_err(|e| match op.ErrorCode() {
-                Ok(code) if code.is_err() => Error::from(code),
-                _ => e,
+            let result = result.map_err(|e| {
+                let status = op.Status().map(|s| s.0).unwrap_or(-1);
+                match op.ErrorCode() {
+                    Ok(code) if code.is_err() => {
+                        notes.push(format!("{name}: estado {status}, {}", describe(&e)));
+                        Error::from(code)
+                    }
+                    _ => {
+                        notes.push(format!("{name}: estado {status}, sin código aparte"));
+                        e
+                    }
+                }
             });
             let _ = op.Close();
             result
-        }) {
+        });
+        match attempt {
             Ok(result) => {
-                let files = result.ScannedFiles()?;
-                if files.Size()? > 0 {
-                    let path = PathBuf::from(files.GetAt(0)?.Path()?.to_string());
-                    tracing::info!(source = source.0, file = %path.display(), "hoja escaneada con Windows");
-                    return Ok(path);
+                let files = result.ScannedFiles().and_then(|f| {
+                    if f.Size()? > 0 {
+                        Ok(Some(PathBuf::from(f.GetAt(0)?.Path()?.to_string())))
+                    } else {
+                        Ok(None)
+                    }
+                });
+                match files {
+                    Ok(Some(path)) => return Ok(path),
+                    Ok(None) => notes.push(format!("{name}: no regresó ningún archivo")),
+                    Err(e) => {
+                        notes.push(format!("{name}: no se pudo leer el archivo ({})", describe(&e)));
+                        first.get_or_insert(e);
+                    }
                 }
-                tracing::warn!(source = source.0, "el escáner no regresó ningún archivo");
             }
             Err(e) => {
-                tracing::warn!(error = ?e, source = source.0, "falló el escaneo con Windows");
+                notes.push(format!("{name}: {}", describe(&e)));
                 first.get_or_insert(e);
             }
         }
     }
-    Err(first.unwrap_or_else(|| Error::from(E_FAIL)))
+    Err(Failure { error: first.unwrap_or_else(|| Error::from(E_FAIL)), notes })
 }
 
 /// Errores del propio escáner (facilidad WIA, 0x8021xxxx) o cancelado.
