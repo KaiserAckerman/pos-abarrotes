@@ -516,8 +516,10 @@ pub fn scan_page(out: &Path, color: ScanColor, device: Option<&str>) -> AppResul
         let tmp = out.with_extension("tmp");
         // Hasta tres intentos: la multifuncional a veces no está lista para la
         // siguiente hoja justo después de terminar una. Entre intentos se
-        // espera un poco y se cambia el orden (vidrio o automático).
-        let plan = [(0, "vidrio"), (4, "auto"), (8, "vidrio")];
+        // espera un poco y se cambia la forma: vidrio con los ajustes, luego
+        // como venga (sin tocar ajustes) y al final el vidrio en PNG, que es
+        // lo que hace la app Escáner de Windows.
+        let plan = [(0, "vidrio"), (3, "simple"), (5, "png")];
         let mut answer = Err(String::new());
         for (n, (wait, order)) in plan.iter().enumerate() {
             if n > 0 {
@@ -637,7 +639,12 @@ pub fn helper(args: &[String]) -> i32 {
     };
     let color = if color == "gray" { ScanColor::Gray } else { ScanColor::Color };
     let dpi = dpi.parse().unwrap_or(DPI);
-    let order = if rest.first().map(String::as_str) == Some("auto") { winrt::Order::AutoFirst } else { winrt::Order::FlatbedFirst };
+    let order = match rest.first().map(String::as_str) {
+        Some("auto") => winrt::Order::AutoFirst,
+        Some("simple") => winrt::Order::Plain,
+        Some("png") => winrt::Order::FlatbedPng,
+        _ => winrt::Order::FlatbedFirst,
+    };
     match winrt::scan(id, color, dpi, Path::new(folder), order) {
         Ok(path) => {
             println!("OK");
