@@ -62,6 +62,8 @@
     "allow-scan-save",
     "allow-print-file-bytes",
     "allow-print-file-open",
-    "allow-print-folder-open"
+    "allow-print-folder-open",
+    "allow-report-period",
+    "allow-test-mode-set"
   ]
 }

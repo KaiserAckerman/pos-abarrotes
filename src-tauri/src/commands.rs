@@ -18,6 +18,7 @@ use crate::modules::inventory::import::{self, ImportSummary};
 use crate::modules::inventory::stock::{self, Movement};
 use crate::modules::backup::{self, BackupFile};
 use crate::modules::updates::{self, PendingUpdate, UpdateCheck, UpdateProgress};
+use crate::modules::reports::{self, PeriodReport};
 use crate::modules::{inventory, printing, scanner, settings, whatsapp};
 
 /// Venta en curso compartida con los comandos (vive en memoria y se copia a
@@ -88,6 +89,8 @@ pub struct AppStatus {
     pub day: DaySummary,
     /// Volumen de los sonidos, de 0 a 100.
     pub sound_volume: i64,
+    /// Está abierto el modo de prueba (D43): base aparte con ventas inventadas.
+    pub test_mode: bool,
 }
 
 /// Estado general: versión, base de datos y módulos encendidos.
@@ -103,6 +106,7 @@ pub fn app_status(app: tauri::AppHandle, db: State<'_, Db>) -> AppResult<AppStat
         features: settings::features(&conn)?,
         day: checkout::day_summary(&conn)?,
         sound_volume: settings::sound_volume(&conn)?,
+        test_mode: db.test_mode,
     })
 }
 
@@ -502,6 +506,9 @@ pub fn backup_now(db: State<'_, Db>) -> AppResult<BackupNowResult> {
 /// copia ahí el respaldo más nuevo para que se vea que funciona.
 #[tauri::command]
 pub fn backup_set_sync_dir(db: State<'_, Db>, path: String) -> AppResult<BackupOverview> {
+    if db.test_mode {
+        return Err(AppError::User("En el modo de prueba no se elige carpeta en la nube.".into()));
+    }
     backup::set_sync_root(&*lock(&db)?, &path)?;
     if !path.trim().is_empty() {
         backup::daily_if_needed(&db)?;
@@ -514,6 +521,9 @@ pub fn backup_set_sync_dir(db: State<'_, Db>, path: String) -> AppResult<BackupO
 /// cómo estaba, así que también se puede deshacer.
 #[tauri::command]
 pub fn backup_restore(db: State<'_, Db>, sale: State<'_, SaleState>, name: String) -> AppResult<Option<BackupFile>> {
+    if db.test_mode {
+        return Err(AppError::User("En el modo de prueba no se restauran respaldos. Sal del modo de prueba primero.".into()));
+    }
     // Orden de candados: primero la venta, luego la base.
     let mut current = lock_sale(&sale)?;
     if !current.is_empty() {
@@ -819,4 +829,43 @@ pub fn scan_save(db: State<'_, Db>) -> AppResult<String> {
     scanner::discard(&dir, None)?;
     tracing::info!(file = %name, pages = pages.len(), "escaneo guardado");
     Ok(name)
+}
+
+/// Pestaña Reportes: resumen, ventas por día y por hora de un periodo
+/// (fechas "AAAA-MM-DD" de la PC, las dos incluidas).
+#[tauri::command]
+pub fn report_period(db: State<'_, Db>, from: String, to: String) -> AppResult<PeriodReport> {
+    reports::period(&*lock(&db)?, &from, &to)
+}
+
+/// Entra o sale del modo de prueba (ya confirmado en la interfaz) y vuelve
+/// a abrir el programa. Al entrar se borra la base de prueba anterior, para
+/// que el mes inventado llegue hasta hoy; la base real no se toca. Nunca
+/// con una venta en curso.
+#[tauri::command]
+pub fn test_mode_set(app: tauri::AppHandle, db: State<'_, Db>, sale: State<'_, SaleState>, on: bool) -> AppResult<()> {
+    if !lock_sale(&sale)?.is_empty() {
+        return Err(AppError::User(
+            "Hay una venta en curso en Vender. Termínala o cancélala antes de cambiar de modo.".into(),
+        ));
+    }
+    if on == db.test_mode {
+        return Ok(());
+    }
+    let dir = db.path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+    let marker = dir.join(db::TEST_MODE_MARKER);
+    if on {
+        // La base de prueba no está abierta (estamos en la real): se puede borrar.
+        for suffix in ["", "-wal", "-shm"] {
+            let file = dir.join(format!("{}{suffix}", db::TEST_DB_FILE));
+            if file.exists() {
+                std::fs::remove_file(&file)?;
+            }
+        }
+        std::fs::write(&marker, "Mientras exista este archivo, el programa abre pos-prueba.db (ventas inventadas).\n")?;
+    } else if marker.exists() {
+        std::fs::remove_file(&marker)?;
+    }
+    tracing::warn!(on, "cambio de modo de prueba; se vuelve a abrir el programa");
+    app.restart()
 }

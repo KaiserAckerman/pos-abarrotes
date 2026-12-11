@@ -59,6 +59,8 @@ fn main() {
             "print_file_bytes",
             "print_file_open",
             "print_folder_open",
+            "report_period",
+            "test_mode_set",
         ]),
     ))
     .expect("no se pudo preparar la compilación de Tauri");

@@ -3,12 +3,12 @@
   import Icon, { type IconName } from "./lib/components/Icon.svelte";
   import { backupOverview, getAppStatus, getStartupProblem, type AppStatus, type StartupInfo } from "./lib/api";
   import SaleScreen from "./lib/screens/SaleScreen.svelte";
-  import PlaceholderScreen from "./lib/screens/PlaceholderScreen.svelte";
-  import SettingsScreen from "./lib/screens/SettingsScreen.svelte";
+    import SettingsScreen from "./lib/screens/SettingsScreen.svelte";
   import ProductsScreen from "./lib/screens/ProductsScreen.svelte";
   import CashScreen from "./lib/screens/CashScreen.svelte";
   import PrintingScreen from "./lib/screens/PrintingScreen.svelte";
   import WhatsAppScreen from "./lib/screens/WhatsAppScreen.svelte";
+  import ReportsScreen from "./lib/screens/ReportsScreen.svelte";
   import { listen } from "@tauri-apps/api/event";
   import { PRINT_FILE_ARRIVED } from "./lib/api";
   import UpdateOverlay from "./lib/components/UpdateOverlay.svelte";
@@ -31,7 +31,7 @@
     // Impresiones y WhatsApp siempre están (D36).
     { id: "printing", label: "Impresiones", icon: "printer" },
     { id: "whatsapp", label: "WhatsApp", icon: "whatsapp-logo" },
-    { id: "reports", label: "Reportes", icon: "chart-bar", feature: "reports" },
+    { id: "reports", label: "Reportes", icon: "chart-bar" },
     { id: "settings", label: "Configuración", icon: "gear" },
   ];
 
@@ -199,6 +199,17 @@
     {/each}
   </nav>
 
+  {#if status?.testMode}
+    <div class="test-mode notice" role="status">
+      <Icon name="flask" />
+      <span>
+        <strong>Modo de prueba.</strong> Las ventas que ves son inventadas y lo que hagas aquí no toca los
+        datos reales de la tienda.
+      </span>
+      <button class="btn" onclick={() => go("settings")}>Salir en Configuración</button>
+    </div>
+  {/if}
+
   {#if updatedTo}
     <div class="updated notice" role="status">
       <Icon name="check-circle" />
@@ -233,7 +244,7 @@
     {:else if current === "whatsapp"}
       <WhatsAppScreen />
     {:else if current === "reports"}
-      <PlaceholderScreen title="Reportes" icon="chart-bar" phase="la fase 4" />
+      <ReportsScreen />
     {:else if current === "settings"}
       <SettingsScreen {status} onChange={refreshStatus} />
     {/if}
@@ -291,6 +302,25 @@
   .paths dd {
     margin: 0;
     word-break: break-all;
+  }
+  .test-mode {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-2) var(--space-4);
+    border: 1px solid var(--color-warning-border);
+    border-radius: var(--radius-control);
+    background: var(--color-warning-bg);
+    color: var(--color-warning-ink);
+  }
+  .test-mode :global(.icon) {
+    color: var(--color-warning-icon);
+  }
+  .test-mode span {
+    flex: 1;
+  }
+  .test-mode .btn {
+    min-height: 48px;
   }
   .shell {
     display: flex;

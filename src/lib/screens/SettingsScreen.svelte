@@ -2,7 +2,7 @@
   import Icon from "../components/Icon.svelte";
   import BackupPanel from "../components/BackupPanel.svelte";
   import UpdatePanel from "../components/UpdatePanel.svelte";
-  import { loadDemoCatalog, removeDemoCatalog, type AppStatus } from "../api";
+  import { loadDemoCatalog, removeDemoCatalog, setTestMode, type AppStatus } from "../api";
   import { formatCents } from "../utils/money";
 
   /** "2026-12-09T15:04:05Z" → "9 de diciembre, 9:04 a. m." en la hora de la PC. */
@@ -34,6 +34,24 @@
     }
   }
 
+  // Modo de prueba (D43): base aparte con un mes de ventas inventadas.
+  let confirmingTest = $state(false);
+  let testBusy = $state(false);
+  let testError = $state<string | null>(null);
+
+  async function changeTestMode(on: boolean) {
+    testBusy = true;
+    testError = null;
+    try {
+      // Si sale bien, el programa se cierra y se vuelve a abrir solo.
+      await setTestMode(on);
+    } catch (e) {
+      testError = String(e);
+    } finally {
+      testBusy = false;
+    }
+  }
+
   const featureNames: Record<string, string> = {
     printing: "Impresiones",
     whatsapp: "WhatsApp Web",
@@ -41,11 +59,10 @@
     reports: "Reportes",
   };
 
-  /** Impresiones y WhatsApp siempre están (D36); los demás llegan después. */
-  const alwaysOn = new Set(["printing", "whatsapp"]);
+  /** Impresiones, WhatsApp (D36) y Reportes (D43) siempre están; Mercado Pago llega después. */
+  const alwaysOn = new Set(["printing", "whatsapp", "reports"]);
   const comingIn: Record<string, string> = {
-    mercadopago: "Llega en la fase 3",
-    reports: "Llega en la fase 4",
+    mercadopago: "Llega al final (fase 3)",
   };
 </script>
 
@@ -70,7 +87,12 @@
 
     <UpdatePanel currentVersion={status.version} />
 
-    <BackupPanel />
+    {#if status.testMode}
+      <h2>Respaldos</h2>
+      <p class="hint">En el modo de prueba no se hacen respaldos a la nube ni se restauran. Sal del modo de prueba para verlos.</p>
+    {:else}
+      <BackupPanel />
+    {/if}
 
     <h2>Caja del día</h2>
     <p class="hint">
@@ -153,8 +175,51 @@
       </div>
     {/if}
 
+    <h2>Modo de prueba</h2>
+    <p class="hint">
+      Abre una copia aparte del programa con un mes de ventas inventadas, para ver cómo se ven los
+      reportes y practicar sin miedo. Los datos reales de la tienda no se tocan, y no se hacen respaldos a
+      la nube de esa copia. Al salir, todo vuelve a como estaba.
+    </p>
+    {#if testError}
+      <div class="infobar" role="alert">
+        <Icon name="warning" />
+        <span>{testError}</span>
+      </div>
+    {/if}
+    {#if status.testMode}
+      <p>Ahora estás en el modo de prueba.</p>
+      <div class="actions">
+        <button class="btn btn-primary" disabled={testBusy} onclick={() => changeTestMode(false)}>
+          <Icon name="arrow-left" />
+          {testBusy ? "Volviendo a abrir…" : "Salir del modo de prueba y volver a los datos reales"}
+        </button>
+      </div>
+    {:else if confirmingTest}
+      <div class="confirm test" role="alertdialog" aria-label="Confirmar">
+        <p>
+          El programa se va a cerrar y abrir solo, con ventas inventadas. Lo que vendas o cambies ahí no cuenta
+          para la tienda. ¿Entrar al modo de prueba?
+        </p>
+        <div class="actions">
+          <button class="btn btn-primary" disabled={testBusy} onclick={() => changeTestMode(true)}>
+            <Icon name="flask" />
+            {testBusy ? "Preparando…" : "Sí, entrar al modo de prueba"}
+          </button>
+          <button class="btn" onclick={() => (confirmingTest = false)}>No, quedarme aquí</button>
+        </div>
+      </div>
+    {:else}
+      <div class="actions">
+        <button class="btn" onclick={() => (confirmingTest = true)}>
+          <Icon name="flask" />
+          Entrar al modo de prueba
+        </button>
+      </div>
+    {/if}
+
     <h2>Módulos</h2>
-    <p class="hint">Impresiones y WhatsApp siempre están. Estos módulos llegan más adelante:</p>
+    <p class="hint">Impresiones, WhatsApp y Reportes siempre están. Este módulo llega más adelante:</p>
     <ul class="features">
       {#each Object.keys(status.features).filter((k) => !alwaysOn.has(k)) as key (key)}
         <li>
@@ -229,6 +294,13 @@
     border: 1px solid var(--color-destructive);
     border-radius: var(--radius-control);
     background: var(--color-destructive-soft);
+  }
+  .confirm.test {
+    border-color: var(--color-warning-border);
+    background: var(--color-warning-bg);
+  }
+  .actions .btn-primary :global(.icon) {
+    color: inherit;
   }
   .confirm p {
     margin: 0;

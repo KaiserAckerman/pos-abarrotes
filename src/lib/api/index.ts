@@ -13,6 +13,8 @@ export interface AppStatus {
   day: DaySummary;
   /** Volumen de los sonidos, de 0 a 100. */
   soundVolume: number;
+  /** Modo de prueba (D43): está abierta una base aparte con ventas inventadas. */
+  testMode: boolean;
 }
 
 /** Resumen de la caja abierta (Configuración). El detalle y el corte están en la pantalla Caja. */
@@ -645,4 +647,54 @@ export function scanDiscard(id: string | null): Promise<ScannedPage[]> {
 /** Junta las hojas en un PDF en Impresiones y regresa su nombre. */
 export function scanSave(): Promise<string> {
   return invoke<string>("scan_save");
+}
+
+// ---- Reportes (fase 4, D43) ----
+
+export interface ReportSummary {
+  totalCents: number;
+  saleCount: number;
+  averageCents: number;
+  cancelledCount: number;
+  cancelledCents: number;
+  cashCents: number;
+  /** Con tarjeta; llega con Mercado Pago (fase 3). */
+  cardCents: number;
+  daysWithSales: number;
+}
+
+export interface DayTotal {
+  /** "AAAA-MM-DD" */
+  date: string;
+  /** 0 = domingo … 6 = sábado */
+  weekday: number;
+  totalCents: number;
+  saleCount: number;
+}
+
+export interface HourTotal {
+  hour: number;
+  totalCents: number;
+  saleCount: number;
+}
+
+export interface PeriodReport {
+  from: string;
+  to: string;
+  summary: ReportSummary;
+  previousFrom: string;
+  previousTo: string;
+  previous: { totalCents: number; saleCount: number; daysWithSales: number };
+  days: DayTotal[];
+  hours: HourTotal[];
+}
+
+/** Reporte de un periodo (fechas "AAAA-MM-DD" de la PC, las dos incluidas). */
+export function reportPeriod(from: string, to: string): Promise<PeriodReport> {
+  return invoke<PeriodReport>("report_period", { from, to });
+}
+
+/** Entra o sale del modo de prueba. El programa se vuelve a abrir solo. */
+export function setTestMode(on: boolean): Promise<void> {
+  return invoke<void>("test_mode_set", { on });
 }

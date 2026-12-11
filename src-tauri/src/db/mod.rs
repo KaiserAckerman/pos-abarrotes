@@ -1,6 +1,8 @@
 //! Conexión a SQLite y migraciones.
 //!
 //! - Un solo archivo `pos.db` en la carpeta de datos de la app.
+//! - En el modo de prueba (D43) se abre otro archivo, `pos-prueba.db`, con
+//!   ventas inventadas: la base real no se toca.
 //! - Modo WAL, `synchronous = FULL` y llaves foráneas activadas.
 //! - Antes de aplicar migraciones pendientes se hace un respaldo automático
 //!   en `backups/` (regla: las migraciones nunca destruyen datos).
@@ -24,7 +26,21 @@ const MIGRATION_FILES: &[&str] = &[
     include_str!("../../migrations/0006_printing_always_on.sql"),
     include_str!("../../migrations/0007_print_job_sender.sql"),
     include_str!("../../migrations/0008_print_job_status.sql"),
+    include_str!("../../migrations/0009_reports_on.sql"),
 ];
+
+/// Archivo de la base real.
+pub const DB_FILE: &str = "pos.db";
+/// Archivo de la base del modo de prueba (D43).
+pub const TEST_DB_FILE: &str = "pos-prueba.db";
+/// Si este archivo existe en la carpeta de datos, el programa abre la base
+/// de prueba en lugar de la real.
+pub const TEST_MODE_MARKER: &str = "modo-prueba";
+
+/// ¿El programa debe abrir la base de prueba?
+pub fn test_mode_on(data_dir: &Path) -> bool {
+    data_dir.join(TEST_MODE_MARKER).exists()
+}
 
 static MIGRATIONS: LazyLock<Migrations<'static>> =
     LazyLock::new(|| Migrations::new(MIGRATION_FILES.iter().map(|sql| M::up(sql)).collect()));
@@ -33,13 +49,16 @@ static MIGRATIONS: LazyLock<Migrations<'static>> =
 pub struct Db {
     pub conn: Mutex<Connection>,
     pub path: PathBuf,
+    /// Está abierta la base del modo de prueba (D43), no la real.
+    pub test_mode: bool,
 }
 
 /// Abre (o crea) la base de datos, hace respaldo si hay migraciones
 /// pendientes y las aplica.
 pub fn open(data_dir: &Path) -> AppResult<Db> {
     std::fs::create_dir_all(data_dir)?;
-    let path = data_dir.join("pos.db");
+    let test_mode = test_mode_on(data_dir);
+    let path = data_dir.join(if test_mode { TEST_DB_FILE } else { DB_FILE });
     let existed = path.exists();
 
     let mut conn = Connection::open(&path)?;
@@ -47,15 +66,20 @@ pub fn open(data_dir: &Path) -> AppResult<Db> {
 
     let current = schema_version(&conn)?;
     let latest = latest_version();
-    if existed && current > 0 && current < latest {
+    if existed && current > 0 && current < latest && !test_mode {
         let backup = backup_to(&conn, &data_dir.join("backups"), "antes-de-migrar")?;
         tracing::info!(?backup, current, latest, "respaldo previo a migración");
     }
 
     MIGRATIONS.to_latest(&mut conn)?;
-    tracing::info!(?path, version = latest, "base de datos lista");
+    // La base de prueba se llena con un mes de ventas inventadas la primera
+    // vez que se abre.
+    if test_mode && !existed {
+        crate::modules::reports::sample::fill(&mut conn)?;
+    }
+    tracing::info!(?path, version = latest, test_mode, "base de datos lista");
 
-    Ok(Db { conn: Mutex::new(conn), path })
+    Ok(Db { conn: Mutex::new(conn), path, test_mode })
 }
 
 /// Ajustes de la conexión que se aplican cada vez que se abre.
@@ -170,6 +194,37 @@ mod tests {
         let backups = std::fs::read_dir(dir.join("backups")).unwrap().count();
         assert_eq!(backups, 1);
 
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn el_modo_de_prueba_abre_otra_base_y_no_toca_la_real() {
+        let dir = std::env::temp_dir().join(format!("pos-test-prueba-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // Base real, sin ventas.
+        let real = open(&dir).unwrap();
+        assert!(!real.test_mode);
+        drop(real);
+        let real_size = std::fs::metadata(dir.join(DB_FILE)).unwrap().len();
+
+        // Con la marca, abre la de prueba y la llena con el mes inventado.
+        std::fs::write(dir.join(TEST_MODE_MARKER), "").unwrap();
+        let test = open(&dir).unwrap();
+        assert!(test.test_mode);
+        assert!(test.path.ends_with(TEST_DB_FILE));
+        let sales: i64 = test.conn.lock().unwrap().query_row("SELECT COUNT(*) FROM sales", [], |r| r.get(0)).unwrap();
+        assert!(sales > 800);
+        assert!(crate::modules::backup::local_dir(&test.path).ends_with("backups-prueba"));
+        drop(test);
+
+        // Sin la marca vuelve a la real, que sigue sin ventas.
+        std::fs::remove_file(dir.join(TEST_MODE_MARKER)).unwrap();
+        let real = open(&dir).unwrap();
+        let sales: i64 = real.conn.lock().unwrap().query_row("SELECT COUNT(*) FROM sales", [], |r| r.get(0)).unwrap();
+        assert_eq!(sales, 0);
+        assert!(std::fs::metadata(dir.join(DB_FILE)).unwrap().len() >= real_size);
+        drop(real);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
