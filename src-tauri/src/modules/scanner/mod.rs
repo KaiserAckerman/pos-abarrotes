@@ -1,0 +1,417 @@
+//! Escáner (fase 2.6, D42). Escanea una hoja a la vez con WIA (Windows Image
+//! Acquisition), que trae Windows y funciona con el controlador del
+//! fabricante, a través de PowerShell y el objeto COM `WIA.DeviceManager`:
+//! no hay que instalar nada más. Cada hoja queda como JPEG en una carpeta de
+//! trabajo; al terminar, las hojas se juntan en un PDF que va a la carpeta de
+//! impresiones y aparece en "Por imprimir".
+//!
+//! Solo funciona en Windows. En otros sistemas `scan_page` dice que no.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{AppError, AppResult};
+
+/// Carpeta de trabajo con las hojas escaneadas que todavía no se guardan.
+const WORK_FOLDER: &str = "escaneo-en-curso";
+
+/// Resolución de cada hoja (puntos por pulgada). 300 es lo normal para
+/// documentos y fotos que se van a imprimir.
+pub const DPI: u32 = 300;
+
+/// Cuántas hojas caben en un escaneo.
+pub const MAX_PAGES: usize = 50;
+
+/// A color o en grises ("blanco y negro" para la persona).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ScanColor {
+    Color,
+    Gray,
+}
+
+impl ScanColor {
+    /// Valor de `WIA_IPS_CUR_INTENT`: 1 color, 2 grises (4 sería texto a un
+    /// bit, que se ve mal en fotos y sellos).
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub fn wia_intent(self) -> u32 {
+        match self {
+            ScanColor::Color => 1,
+            ScanColor::Gray => 2,
+        }
+    }
+}
+
+/// Una hoja escaneada que espera a guardarse.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScannedPage {
+    /// Nombre del archivo en la carpeta de trabajo (`hoja-001.jpg`).
+    pub id: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+/// Carpeta de trabajo (se crea si no existe).
+pub fn work_dir(data_dir: &Path) -> AppResult<PathBuf> {
+    let dir = data_dir.join(WORK_FOLDER);
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+/// Las hojas que ya están en la carpeta de trabajo, en orden.
+pub fn pages(dir: &Path) -> AppResult<Vec<ScannedPage>> {
+    let mut out = Vec::new();
+    let mut names: Vec<String> = std::fs::read_dir(dir)?
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter(|n| is_page_name(n))
+        .collect();
+    names.sort();
+    for name in names {
+        let bytes = std::fs::read(dir.join(&name))?;
+        if let Some(info) = jpeg_info(&bytes) {
+            out.push(ScannedPage { id: name, width: info.width, height: info.height });
+        }
+    }
+    Ok(out)
+}
+
+fn is_page_name(name: &str) -> bool {
+    name.len() == "hoja-000.jpg".len()
+        && name.starts_with("hoja-")
+        && name.ends_with(".jpg")
+        && name[5..8].chars().all(|c| c.is_ascii_digit())
+}
+
+/// Ruta de una hoja a partir de su nombre, sin salir de la carpeta.
+pub fn page_path(dir: &Path, id: &str) -> AppResult<PathBuf> {
+    if !is_page_name(id) {
+        return Err(AppError::User("Esa hoja ya no está.".into()));
+    }
+    let path = dir.join(id);
+    if !path.is_file() {
+        return Err(AppError::User("Esa hoja ya no está.".into()));
+    }
+    Ok(path)
+}
+
+/// Nombre para la siguiente hoja.
+pub fn next_page_path(dir: &Path) -> AppResult<PathBuf> {
+    let last = pages(dir)?.last().and_then(|p| p.id[5..8].parse::<u32>().ok()).unwrap_or(0);
+    if last as usize >= MAX_PAGES {
+        return Err(AppError::User(format!("Un escaneo puede tener hasta {MAX_PAGES} hojas. Guarda este y empieza otro.")));
+    }
+    Ok(dir.join(format!("hoja-{:03}.jpg", last + 1)))
+}
+
+/// Borra las hojas de la carpeta de trabajo (todas, o solo una).
+pub fn discard(dir: &Path, only: Option<&str>) -> AppResult<()> {
+    match only {
+        Some(id) => std::fs::remove_file(page_path(dir, id)?)?,
+        None => {
+            for p in pages(dir)? {
+                let _ = std::fs::remove_file(dir.join(&p.id));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Lo que se necesita de un JPEG para meterlo a un PDF.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct JpegInfo {
+    pub width: u32,
+    pub height: u32,
+    /// 1 = grises, 3 = color (RGB), 4 = CMYK.
+    pub components: u8,
+}
+
+/// Lee ancho, alto y canales de un JPEG (marcador SOF). `None` si no es JPEG.
+pub fn jpeg_info(bytes: &[u8]) -> Option<JpegInfo> {
+    if bytes.len() < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
+        return None;
+    }
+    let mut i = 2;
+    while i + 4 <= bytes.len() {
+        if bytes[i] != 0xFF {
+            i += 1;
+            continue;
+        }
+        let marker = bytes[i + 1];
+        // Rellenos y marcadores sin tamaño.
+        if marker == 0xFF || marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
+            i += if marker == 0xFF { 1 } else { 2 };
+            continue;
+        }
+        let len = u16::from_be_bytes([bytes[i + 2], bytes[i + 3]]) as usize;
+        let is_sof = matches!(marker, 0xC0..=0xCF) && !matches!(marker, 0xC4 | 0xC8 | 0xCC);
+        if is_sof {
+            if i + 9 >= bytes.len() {
+                return None;
+            }
+            let height = u16::from_be_bytes([bytes[i + 5], bytes[i + 6]]) as u32;
+            let width = u16::from_be_bytes([bytes[i + 7], bytes[i + 8]]) as u32;
+            let components = bytes[i + 9];
+            return (width > 0 && height > 0).then_some(JpegInfo { width, height, components });
+        }
+        if marker == 0xDA {
+            return None;
+        }
+        i += 2 + len;
+    }
+    None
+}
+
+/// Junta varios JPEG en un PDF, una hoja por imagen, del tamaño en que se
+/// escaneó (`dpi`). Las imágenes van tal cual (DCTDecode), sin volver a
+/// comprimir.
+pub fn pdf_from_jpegs(images: &[Vec<u8>], dpi: u32) -> AppResult<Vec<u8>> {
+    if images.is_empty() {
+        return Err(AppError::User("No hay hojas escaneadas.".into()));
+    }
+    let mut out: Vec<u8> = Vec::new();
+    let mut offsets: Vec<usize> = Vec::new();
+    out.extend_from_slice(b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+
+    // Objetos: 1 catálogo, 2 páginas, y por hoja: página, contenido, imagen.
+    let n = images.len();
+    let page_id = |k: usize| 3 + 3 * k;
+    let push_obj = |out: &mut Vec<u8>, offsets: &mut Vec<usize>, body: &[u8]| {
+        offsets.push(out.len());
+        let id = offsets.len();
+        out.extend_from_slice(format!("{id} 0 obj\n").as_bytes());
+        out.extend_from_slice(body);
+        out.extend_from_slice(b"\nendobj\n");
+    };
+
+    push_obj(&mut out, &mut offsets, b"<< /Type /Catalog /Pages 2 0 R >>");
+    let kids: Vec<String> = (0..n).map(|k| format!("{} 0 R", page_id(k))).collect();
+    push_obj(&mut out, &mut offsets, format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")).as_bytes());
+
+    for (k, jpeg) in images.iter().enumerate() {
+        let info = jpeg_info(jpeg).ok_or_else(|| AppError::User("Una de las hojas escaneadas está dañada.".into()))?;
+        let w = info.width as f64 * 72.0 / dpi as f64;
+        let h = info.height as f64 * 72.0 / dpi as f64;
+        let (content_id, image_id) = (page_id(k) + 1, page_id(k) + 2);
+        push_obj(
+            &mut out,
+            &mut offsets,
+            format!(
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {w:.2} {h:.2}] /Resources << /XObject << /Im{k} {image_id} 0 R >> >> /Contents {content_id} 0 R >>"
+            )
+            .as_bytes(),
+        );
+        let draw = format!("q {w:.2} 0 0 {h:.2} 0 0 cm /Im{k} Do Q");
+        push_obj(&mut out, &mut offsets, format!("<< /Length {} >>\nstream\n{draw}\nendstream", draw.len()).as_bytes());
+        let (space, decode) = match info.components {
+            1 => ("/DeviceGray", ""),
+            4 => ("/DeviceCMYK", " /Decode [1 0 1 0 1 0 1 0]"),
+            _ => ("/DeviceRGB", ""),
+        };
+        let mut body = format!(
+            "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace {space} /BitsPerComponent 8 /Filter /DCTDecode{decode} /Length {} >>\nstream\n",
+            info.width,
+            info.height,
+            jpeg.len()
+        )
+        .into_bytes();
+        body.extend_from_slice(jpeg);
+        body.extend_from_slice(b"\nendstream");
+        push_obj(&mut out, &mut offsets, &body);
+    }
+
+    let xref = out.len();
+    out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", offsets.len() + 1).as_bytes());
+    for off in &offsets {
+        out.extend_from_slice(format!("{off:010} 00000 n \n").as_bytes());
+    }
+    out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", offsets.len() + 1).as_bytes());
+    Ok(out)
+}
+
+/// Script de PowerShell que escanea una hoja con WIA. Los datos llegan por
+/// variables de entorno (nada se arma dentro del texto del script). Escribe
+/// `OK`, `NODEVICE` o `ERR:<código>` y el mensaje.
+#[cfg_attr(not(windows), allow(dead_code))]
+const SCAN_SCRIPT: &str = r#"
+$ErrorActionPreference = 'Stop'
+$jpeg = '{B96B3CAE-0728-11D3-9D7B-0000F81EF32E}'
+try {
+  $dm = New-Object -ComObject WIA.DeviceManager
+  $info = $null
+  foreach ($d in $dm.DeviceInfos) { if ($d.Type -eq 1) { $info = $d; break } }
+  if (-not $info) { Write-Output 'NODEVICE'; exit 0 }
+  $dev = $info.Connect()
+  $item = $dev.Items.Item(1)
+  function Set-WiaProp($id, $value) {
+    foreach ($p in $item.Properties) {
+      if ($p.PropertyID -eq $id) { try { $p.Value = $value } catch {} ; return }
+    }
+  }
+  $dpi = [int]$env:POS_SCAN_DPI
+  Set-WiaProp 6146 ([int]$env:POS_SCAN_INTENT)
+  Set-WiaProp 6147 $dpi
+  Set-WiaProp 6148 $dpi
+  Set-WiaProp 6149 0
+  Set-WiaProp 6150 0
+  Set-WiaProp 6151 ([int](8.5 * $dpi))
+  Set-WiaProp 6152 ([int](11 * $dpi))
+  $img = $item.Transfer($jpeg)
+  if ($img.FormatID -ne $jpeg) {
+    $ip = New-Object -ComObject WIA.ImageProcess
+    $ip.Filters.Add($ip.FilterInfos.Item('Convert').FilterID)
+    $ip.Filters.Item(1).Properties.Item('FormatID').Value = $jpeg
+    $ip.Filters.Item(1).Properties.Item('Quality').Value = 90
+    $img = $ip.Apply($img)
+  }
+  if (Test-Path -LiteralPath $env:POS_SCAN_OUT) { Remove-Item -LiteralPath $env:POS_SCAN_OUT }
+  $img.SaveFile($env:POS_SCAN_OUT)
+  Write-Output 'OK'
+} catch {
+  Write-Output ('ERR:' + ('{0:X8}' -f $_.Exception.HResult))
+  Write-Output $_.Exception.Message
+}
+"#;
+
+/// Qué decirle a la persona según lo que contestó el script.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn explain(output: &str) -> Result<(), String> {
+    let first = output.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+    if first == "OK" {
+        return Ok(());
+    }
+    if first == "NODEVICE" {
+        return Err("No se encontró el escáner. Revisa que la multifuncional esté prendida y conectada a la computadora.".into());
+    }
+    let code = first.strip_prefix("ERR:").and_then(|h| u32::from_str_radix(h, 16).ok());
+    Err(match code {
+        // Errores de WIA (facilidad 0x21): el número bajo dice qué pasó.
+        Some(c) if c >> 16 == 0x8021 => match c & 0xFFFF {
+            2 => "Se atoró el papel en el escáner.".into(),
+            3 => "No hay hojas en la bandeja del escáner.".into(),
+            5 => "El escáner está apagado o desconectado.".into(),
+            6 | 13 => "El escáner está ocupado (quizá otro programa lo está usando). Espera un momento e inténtalo otra vez.".into(),
+            7 => "El escáner se está calentando. Espera un momento e inténtalo otra vez.".into(),
+            8 => "El escáner necesita que alguien lo revise (tapa abierta, papel, etc.).".into(),
+            0x21 => "No se encontró el escáner. Revisa que esté prendido y conectado.".into(),
+            _ => "El escáner marcó un error. Apágalo, préndelo y vuelve a intentarlo.".into(),
+        },
+        // El usuario canceló en el cuadro del controlador.
+        Some(0x8021_0064) | Some(0x8000_4004) => "Se canceló el escaneo.".into(),
+        _ => "No se pudo escanear. Revisa que la multifuncional esté prendida y conectada, y vuelve a intentarlo.".into(),
+    })
+}
+
+/// Escanea una hoja y la guarda como JPEG en `out`. Tarda (de 10 segundos a
+/// un minuto): se llama desde otro hilo.
+#[cfg(windows)]
+pub fn scan_page(out: &Path, color: ScanColor) -> AppResult<()> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let output = std::process::Command::new("powershell.exe")
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", SCAN_SCRIPT])
+        .env("POS_SCAN_OUT", out)
+        .env("POS_SCAN_DPI", DPI.to_string())
+        .env("POS_SCAN_INTENT", color.wia_intent().to_string())
+        .creation_flags(CREATE_NO_WINDOW)
+        .output()
+        .map_err(|e| {
+            tracing::error!(error = ?e, "no se pudo abrir PowerShell para escanear");
+            AppError::User("No se pudo usar el escáner en esta computadora.".into())
+        })?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    if let Err(message) = explain(&text) {
+        tracing::warn!(output = %text.trim(), stderr = %String::from_utf8_lossy(&output.stderr).trim(), "falló el escaneo");
+        let _ = std::fs::remove_file(out);
+        return Err(AppError::User(message));
+    }
+    let bytes = std::fs::read(out)?;
+    if jpeg_info(&bytes).is_none() {
+        let _ = std::fs::remove_file(out);
+        return Err(AppError::User("El escáner no regresó una imagen. Vuelve a intentarlo.".into()));
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn scan_page(_out: &Path, _color: ScanColor) -> AppResult<()> {
+    Err(AppError::User("El escáner solo funciona en la computadora de la tienda (Windows).".into()))
+}
+
+/// Nombre del PDF: "Escaneo 2026-12-11 10.15.pdf" (fecha y hora de la PC).
+pub fn pdf_name(local_stamp: &str) -> String {
+    format!("Escaneo {local_stamp}.pdf")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// JPEG mínimo con un marcador SOF0 (no se decodifica, solo se lee).
+    fn fake_jpeg(width: u16, height: u16, components: u8) -> Vec<u8> {
+        let mut v = vec![0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x04, 0x00, 0x00, 0xFF, 0xC0, 0x00, 0x0B, 0x08];
+        v.extend_from_slice(&height.to_be_bytes());
+        v.extend_from_slice(&width.to_be_bytes());
+        v.push(components);
+        v.extend_from_slice(&[1, 0x11, 0, 0xFF, 0xD9]);
+        v
+    }
+
+    #[test]
+    fn lee_el_tamano_del_jpeg() {
+        assert_eq!(jpeg_info(&fake_jpeg(2550, 3300, 3)), Some(JpegInfo { width: 2550, height: 3300, components: 3 }));
+        assert_eq!(jpeg_info(&fake_jpeg(10, 20, 1)).unwrap().components, 1);
+        assert_eq!(jpeg_info(b"no es jpeg"), None);
+    }
+
+    #[test]
+    fn junta_las_hojas_en_un_pdf() {
+        let pdf = pdf_from_jpegs(&[fake_jpeg(2550, 3300, 3), fake_jpeg(2550, 3300, 1)], 300).unwrap();
+        let text = String::from_utf8_lossy(&pdf);
+        assert!(text.starts_with("%PDF-1.4"));
+        assert!(text.contains("/Count 2"));
+        assert!(text.contains("/MediaBox [0 0 612.00 792.00]"));
+        assert!(text.contains("/DeviceGray") && text.contains("/DeviceRGB"));
+        assert!(text.trim_end().ends_with("%%EOF"));
+        // La tabla xref apunta a donde empieza cada objeto (en bytes).
+        let xref_at: usize = text.rsplit("startxref\n").next().unwrap().lines().next().unwrap().parse().unwrap();
+        assert!(pdf[xref_at..].starts_with(b"xref"));
+        let table = String::from_utf8_lossy(&pdf[xref_at..]).to_string();
+        for (k, line) in table.lines().skip(3).take(8).enumerate() {
+            let at: usize = line[..10].parse().unwrap();
+            assert!(pdf[at..].starts_with(format!("{} 0 obj", k + 1).as_bytes()));
+        }
+        assert!(pdf_from_jpegs(&[], 300).is_err());
+    }
+
+    #[test]
+    fn hojas_en_orden_y_nombres_seguros() {
+        let dir = std::env::temp_dir().join(format!("pos-escaneo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = next_page_path(&dir).unwrap();
+        assert!(first.ends_with("hoja-001.jpg"));
+        std::fs::write(&first, fake_jpeg(100, 200, 3)).unwrap();
+        std::fs::write(next_page_path(&dir).unwrap(), fake_jpeg(100, 200, 1)).unwrap();
+        std::fs::write(dir.join("otra-cosa.txt"), b"x").unwrap();
+        let list = pages(&dir).unwrap();
+        assert_eq!(list.iter().map(|p| p.id.as_str()).collect::<Vec<_>>(), ["hoja-001.jpg", "hoja-002.jpg"]);
+        assert!(page_path(&dir, "../pos.db").is_err());
+        discard(&dir, Some("hoja-001.jpg")).unwrap();
+        assert_eq!(pages(&dir).unwrap().len(), 1);
+        assert!(next_page_path(&dir).unwrap().ends_with("hoja-003.jpg"));
+        discard(&dir, None).unwrap();
+        assert!(pages(&dir).unwrap().is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn explica_los_errores_del_escaner() {
+        assert!(explain("OK\r\n").is_ok());
+        assert!(explain("NODEVICE").unwrap_err().contains("No se encontró"));
+        assert!(explain("ERR:80210003\nmensaje").unwrap_err().contains("No hay hojas"));
+        assert!(explain("ERR:80210006").unwrap_err().contains("ocupado"));
+        assert!(explain("").is_err());
+    }
+}

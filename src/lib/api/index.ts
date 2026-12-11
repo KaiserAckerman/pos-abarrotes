@@ -610,3 +610,39 @@ export function printFileOpen(name: string): Promise<void> {
 export function printFolderOpen(): Promise<void> {
   return invoke<void>("print_folder_open");
 }
+
+// --- Escáner (fase 2.6, D42) ---
+
+export type ScanColor = "color" | "gray";
+
+/** Una hoja escaneada que espera a guardarse. */
+export interface ScannedPage {
+  id: string;
+  width: number;
+  height: number;
+}
+
+/** Hojas del escaneo en curso (por si se cerró a medias). */
+export function scanPages(): Promise<ScannedPage[]> {
+  return invoke<ScannedPage[]>("scan_pages");
+}
+
+/** Escanea una hoja más (tarda) y regresa todas las del escaneo. */
+export function scanPage(color: ScanColor): Promise<ScannedPage[]> {
+  return invoke<ScannedPage[]>("scan_page", { color });
+}
+
+/** Imagen JPEG de una hoja escaneada. */
+export function scanPageBytes(id: string): Promise<ArrayBuffer> {
+  return invoke<ArrayBuffer>("scan_page_bytes", { id });
+}
+
+/** Quita una hoja, o todas si no se dice cuál. */
+export function scanDiscard(id: string | null): Promise<ScannedPage[]> {
+  return invoke<ScannedPage[]>("scan_discard", { id });
+}
+
+/** Junta las hojas en un PDF en Impresiones y regresa su nombre. */
+export function scanSave(): Promise<string> {
+  return invoke<string>("scan_save");
+}

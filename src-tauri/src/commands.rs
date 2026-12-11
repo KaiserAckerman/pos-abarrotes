@@ -18,7 +18,7 @@ use crate::modules::inventory::import::{self, ImportSummary};
 use crate::modules::inventory::stock::{self, Movement};
 use crate::modules::backup::{self, BackupFile};
 use crate::modules::updates::{self, PendingUpdate, UpdateCheck, UpdateProgress};
-use crate::modules::{inventory, printing, settings, whatsapp};
+use crate::modules::{inventory, printing, scanner, settings, whatsapp};
 
 /// Venta en curso compartida con los comandos (vive en memoria y se copia a
 /// la base en cada cambio, ver `sales`).
@@ -736,4 +736,87 @@ pub fn print_folder_open(db: State<'_, Db>) -> AppResult<()> {
         tracing::warn!(error = ?e, "no se pudo abrir la carpeta de impresiones");
         AppError::User("No se pudo abrir la carpeta de impresiones.".into())
     })
+}
+
+// --- Escáner (fase 2.6, D42) ---
+
+fn scan_dir(db: &Db) -> AppResult<std::path::PathBuf> {
+    let data_dir = db
+        .path
+        .parent()
+        .ok_or_else(|| AppError::User("No se encontró la carpeta de datos del programa.".into()))?;
+    scanner::work_dir(data_dir)
+}
+
+/// Solo un escaneo a la vez.
+static SCANNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Hojas escaneadas que esperan a guardarse (por si se cerró la ventana a medias).
+#[tauri::command]
+pub fn scan_pages(db: State<'_, Db>) -> AppResult<Vec<scanner::ScannedPage>> {
+    scanner::pages(&scan_dir(&db)?)
+}
+
+/// "Escanear hoja": escanea una hoja más y regresa todas las del escaneo.
+/// Tarda; corre en otro hilo para no trabar la ventana.
+#[tauri::command]
+pub async fn scan_page(db: State<'_, Db>, color: scanner::ScanColor) -> AppResult<Vec<scanner::ScannedPage>> {
+    use std::sync::atomic::Ordering;
+    let dir = scan_dir(&db)?;
+    if SCANNING.swap(true, Ordering::SeqCst) {
+        return Err(AppError::User("Ya se está escaneando una hoja. Espera a que termine.".into()));
+    }
+    let result = async {
+        let out = scanner::next_page_path(&dir)?;
+        tauri::async_runtime::spawn_blocking(move || scanner::scan_page(&out, color))
+            .await
+            .map_err(|e| AppError::User(format!("No se pudo escanear: {e}")))??;
+        scanner::pages(&dir)
+    }
+    .await;
+    SCANNING.store(false, Ordering::SeqCst);
+    result
+}
+
+/// Imagen de una hoja escaneada, para verla antes de guardar.
+#[tauri::command]
+pub fn scan_page_bytes(db: State<'_, Db>, id: String) -> AppResult<tauri::ipc::Response> {
+    let path = scanner::page_path(&scan_dir(&db)?, &id)?;
+    Ok(tauri::ipc::Response::new(std::fs::read(path)?))
+}
+
+/// Quita una hoja (o todas, si no se dice cuál) del escaneo en curso.
+#[tauri::command]
+pub fn scan_discard(db: State<'_, Db>, id: Option<String>) -> AppResult<Vec<scanner::ScannedPage>> {
+    let dir = scan_dir(&db)?;
+    scanner::discard(&dir, id.as_deref())?;
+    scanner::pages(&dir)
+}
+
+/// "Guardar PDF": junta las hojas en un PDF en la carpeta de impresiones
+/// (aparece en "Por imprimir") y vacía el escaneo en curso. Regresa el
+/// nombre del archivo.
+#[tauri::command]
+pub fn scan_save(db: State<'_, Db>) -> AppResult<String> {
+    let dir = scan_dir(&db)?;
+    let pages = scanner::pages(&dir)?;
+    let images = pages
+        .iter()
+        .map(|p| std::fs::read(dir.join(&p.id)))
+        .collect::<Result<Vec<_>, _>>()?;
+    let pdf = scanner::pdf_from_jpegs(&images, scanner::DPI)?;
+    let conn = lock(&db)?;
+    let stamp: String = conn.query_row("SELECT strftime('%Y-%m-%d %H.%M', 'now', 'localtime')", [], |r| r.get(0))?;
+    let target = printing::unique_path(&print_dir(&db)?, &scanner::pdf_name(&stamp), |_| false);
+    std::fs::write(&target, pdf)?;
+    let name = target
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map(str::to_string)
+        .ok_or_else(|| AppError::User("No se pudo guardar el escaneo.".into()))?;
+    printing::jobs::record_scan(&conn, &name, pages.len())?;
+    drop(conn);
+    scanner::discard(&dir, None)?;
+    tracing::info!(file = %name, pages = pages.len(), "escaneo guardado");
+    Ok(name)
 }

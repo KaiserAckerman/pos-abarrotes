@@ -55,6 +55,11 @@
     "allow-whatsapp-reload",
     "allow-print-files",
     "allow-print-mark",
+    "allow-scan-pages",
+    "allow-scan-page",
+    "allow-scan-page-bytes",
+    "allow-scan-discard",
+    "allow-scan-save",
     "allow-print-file-bytes",
     "allow-print-file-open",
     "allow-print-folder-open"

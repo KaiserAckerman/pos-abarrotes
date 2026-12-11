@@ -125,6 +125,15 @@ pub fn fill_sender(conn: &Connection, file_name: &str, sender: &Sender) -> AppRe
     Ok(())
 }
 
+/// Anota un PDF escaneado (D42).
+pub fn record_scan(conn: &Connection, file_name: &str, pages: usize) -> AppResult<()> {
+    conn.execute(
+        "INSERT INTO print_jobs (source, file_path, original_name, mime_type, pages) VALUES ('scan', ?1, ?1, 'application/pdf', ?2)",
+        params![file_name, pages as i64],
+    )?;
+    Ok(())
+}
+
 /// En qué va cada archivo de la bandeja (D41). `charged` (cobrado) llega con
 /// el cobro de impresiones.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
