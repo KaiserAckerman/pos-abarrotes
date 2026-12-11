@@ -319,7 +319,7 @@ pub fn after_backup(file: &Path, policy: &Policy) -> Option<bool> {
 pub fn create(db: &Db, label: &str) -> AppResult<(PathBuf, Option<bool>)> {
     let (file, policy) = {
         let conn = lock(db)?;
-        (db::backup_to(&conn, &local_dir(&db.path), label)?, policy(&conn)?)
+        (db::backup_to(&conn, &local_dir(&db.path()), label)?, policy(&conn)?)
     };
     let copied = after_backup(&file, &policy);
     Ok((file, copied))
@@ -336,7 +336,7 @@ fn lock(db: &Db) -> AppResult<std::sync::MutexGuard<'_, Connection>> {
 /// estaba abierto), lo vuelve a copiar. Se llama al abrir el programa y cada
 /// media hora mientras sigue abierto.
 pub fn daily_if_needed(db: &Db) -> AppResult<Option<PathBuf>> {
-    let dir = local_dir(&db.path);
+    let dir = local_dir(&db.path());
     let (made, policy) = {
         let conn = lock(db)?;
         let today = today(&conn)?;
@@ -586,7 +586,7 @@ mod tests {
         assert!(first.is_some());
         assert!(daily_if_needed(&db).unwrap().is_none(), "solo uno por día");
 
-        let local = list(&local_dir(&db.path), policy(&db.conn.lock().unwrap()).unwrap().sync_dir().as_deref());
+        let local = list(&local_dir(&db.path()), policy(&db.conn.lock().unwrap()).unwrap().sync_dir().as_deref());
         assert_eq!(local.len(), 1);
         assert_eq!(local[0].label, "diario");
         assert!(local[0].local && local[0].synced);
@@ -613,7 +613,7 @@ mod tests {
         let cloud = dir.join("nube");
         std::fs::create_dir_all(&cloud).unwrap();
         let db = db::open(&dir.join("datos")).unwrap();
-        let local = local_dir(&db.path);
+        let local = local_dir(&db.path());
         let mut conn = db.conn.lock().unwrap();
         let count = |c: &Connection| -> i64 { c.query_row("SELECT COUNT(*) FROM products", [], |r| r.get(0)).unwrap() };
         let before = count(&conn);
@@ -644,7 +644,7 @@ mod tests {
     fn restore_de_un_respaldo_viejo_lo_pone_al_dia_y_uno_mas_nuevo_se_rechaza() {
         let dir = temp_dir("viejo");
         let db = db::open(&dir.join("datos")).unwrap();
-        let local = local_dir(&db.path);
+        let local = local_dir(&db.path());
 
         // Un respaldo como los de la 0.1.0 (esquema 5), con un producto.
         let old = dir.join("pos-manual-2026-12-09-120000.db");
@@ -686,7 +686,7 @@ mod tests {
     fn restore_rejects_files_that_are_not_backups() {
         let dir = temp_dir("bad");
         let db = db::open(&dir.join("datos")).unwrap();
-        let local = local_dir(&db.path);
+        let local = local_dir(&db.path());
         let bad = dir.join("pos-manual-2026-01-01-000000.db");
         std::fs::write(&bad, b"esto no es una base de datos").unwrap();
         let mut conn = db.conn.lock().unwrap();
@@ -706,7 +706,7 @@ mod tests {
     fn restore_migrates_older_backups() {
         let dir = temp_dir("older");
         let db = db::open(&dir.join("datos")).unwrap();
-        let local = local_dir(&db.path);
+        let local = local_dir(&db.path());
         let old = dir.join("pos-manual-2026-01-01-000000.db");
         {
             let mut c = Connection::open(&old).unwrap();

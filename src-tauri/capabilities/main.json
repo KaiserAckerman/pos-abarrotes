@@ -64,6 +64,7 @@
     "allow-print-file-open",
     "allow-print-folder-open",
     "allow-report-period",
+    "allow-report-products",
     "allow-test-mode-set"
   ]
 }
