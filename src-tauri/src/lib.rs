@@ -141,6 +141,8 @@ pub fn run() {
             commands::print_file_bytes,
             commands::print_file_open,
             commands::print_folder_open,
+            commands::report_period,
+            commands::test_mode_set,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar el programa");

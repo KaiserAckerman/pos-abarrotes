@@ -100,7 +100,7 @@ pos-abarrotes/
 | `mercadopago` | Crear órdenes en la terminal, consultar su estado, cancelar, reembolsar |
 | `backup` | Respaldo diario, al cerrar caja, antes de migrar o cargar el catálogo y a mano; copia a la carpeta de Google Drive, retención y restaurar (D30) |
 | `updates` | Buscar versión nueva en GitHub Releases, respaldo antes de actualizar, descarga con firma revisada e instalador (D31) |
-| `reports` | Consultas agregadas para los reportes |
+| `reports` | Consultas agregadas para los reportes (solo lectura) y el mes de ventas inventadas del modo de prueba (`sample`, D43) |
 | `settings` | Configuración y feature flags |
 
 ## Decisiones técnicas por confirmar al iniciar el código

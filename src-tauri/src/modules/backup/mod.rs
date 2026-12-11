@@ -116,9 +116,12 @@ fn utc_from_secs(secs: i64) -> (String, String) {
     )
 }
 
-/// Carpeta local de respaldos: `backups/` junto a la base.
+/// Carpeta local de respaldos: `backups/` junto a la base. La base del modo
+/// de prueba (D43) usa `backups-prueba/`, para que sus respaldos nunca se
+/// mezclen con los reales ni se puedan restaurar en la base real.
 pub fn local_dir(db_path: &Path) -> PathBuf {
-    db_path.parent().unwrap_or(Path::new(".")).join("backups")
+    let is_test = db_path.file_name().is_some_and(|n| n == crate::db::TEST_DB_FILE);
+    db_path.parent().unwrap_or(Path::new(".")).join(if is_test { "backups-prueba" } else { "backups" })
 }
 
 /// Ajustes de respaldo que se leen con la base abierta y se usan después,

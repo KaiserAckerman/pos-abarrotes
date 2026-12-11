@@ -7,6 +7,8 @@ Notas de cada versión en español sencillo.
 - Impresiones: dos listas, **Por imprimir** y **Ya impresos o quitados**. Al terminar de imprimir, el programa pregunta "¿Salieron bien las hojas?" y, si sí, los archivos pasan a "Ya impresos".
 - Impresiones: cada archivo tiene "Ya se imprimió" y "Quitar" (con "Deshacer"). Los de "Ya impresos o quitados" se pueden regresar a "Por imprimir". También se pueden quitar varios elegidos a la vez.
 - Impresiones: botón **Escanear**. Escanea una hoja a la vez (a color o en blanco y negro), deja ver y quitar hojas, y "Guardar PDF" junta todas en un PDF que aparece en "Por imprimir". Solo en Windows.
+- Pestaña nueva **Reportes**: eliges el periodo (hoy, ayer, esta semana, este mes, mes pasado, últimos 30 días u otras fechas) y dice cuánto se vendió, cuántas ventas hubo, el promedio por venta y por día, cuánto fue en efectivo y cuántas ventas se cancelaron. También dice si se vendió más o menos que antes, y trae gráficas de ventas por día y por hora (con "Ver como tabla" para leer los números exactos).
+- Configuración: **Modo de prueba**. El programa se vuelve a abrir con un mes de ventas inventadas para ver los reportes y practicar, con una barra amarilla arriba que lo avisa. Los datos reales no se tocan, y con "Salir del modo de prueba" todo vuelve a como estaba.
 - Impresiones: para no llenar la computadora, los archivos impresos o quitados se borran solos una semana después, y cualquier archivo a los 15 días de haber llegado.
 
 ## 0.3.1 (2026-12-10)

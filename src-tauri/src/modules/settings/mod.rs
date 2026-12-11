@@ -61,11 +61,12 @@ mod tests {
     use crate::db::open_in_memory;
 
     #[test]
-    fn features_start_turned_off() {
+    fn mercadopago_empieza_apagado_y_reportes_siempre_esta() {
         let conn = open_in_memory();
         let f = features(&conn).unwrap();
         assert_eq!(f.get("mercadopago"), Some(&false));
-        assert_eq!(f.get("reports"), Some(&false));
+        // Migración 0009 (D43).
+        assert_eq!(f.get("reports"), Some(&true));
     }
 
     #[test]

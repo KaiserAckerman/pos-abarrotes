@@ -1,6 +1,6 @@
 # 03 · Modelo de datos (propuesta inicial)
 
-Base de datos **SQLite**, un solo archivo en la carpeta de datos de la app (`%APPDATA%\<identificador-de-la-app>\pos.db`). Este esquema es la propuesta inicial; se ajusta en la fase 1 y cualquier cambio se hace con una migración nueva.
+Base de datos **SQLite**, un solo archivo en la carpeta de datos de la app (`%APPDATA%\<identificador-de-la-app>\pos.db`). En el modo de prueba (D43) el programa abre otra base, `pos-prueba.db`, con el mismo esquema y un mes de ventas inventadas; la real no se toca. Este esquema es la propuesta inicial; se ajusta en la fase 1 y cualquier cambio se hace con una migración nueva.
 
 ## Reglas generales
 
