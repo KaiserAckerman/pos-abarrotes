@@ -37,6 +37,8 @@ tauri-plugin-updater = "2.14.1"
 tauri-plugin-opener = "2"
 # Abrir los .zip de "Descargar todo" de WhatsApp (ya venía con calamine).
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# "Descargar en Excel" de Reportes (D45): escribe .xlsx sin necesitar Excel.
+rust_xlsxwriter = { version = "0.105", default-features = false }
 
 [profile.release]
 # Instalador más chico para la PC de la tienda.

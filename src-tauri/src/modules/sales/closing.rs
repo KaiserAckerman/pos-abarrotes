@@ -214,6 +214,20 @@ pub fn recent_closings(conn: &Connection, limit: usize) -> AppResult<Vec<Closing
     ids.into_iter().map(|id| closing(conn, id)).collect()
 }
 
+/// Cortes hechos entre dos fechas de la PC (las dos incluidas, por el día
+/// en que se cerró la caja), del más nuevo al más viejo. Para Reportes.
+pub fn closed_between(conn: &Connection, from: &str, to: &str) -> AppResult<Vec<Closing>> {
+    let ids: Vec<i64> = conn
+        .prepare(
+            "SELECT id FROM cash_sessions
+             WHERE closed_at IS NOT NULL AND date(closed_at, 'localtime') BETWEEN ?1 AND ?2
+             ORDER BY id DESC",
+        )?
+        .query_map([from, to], |r| r.get(0))?
+        .collect::<Result<_, _>>()?;
+    ids.into_iter().map(|id| closing(conn, id)).collect()
+}
+
 /// Todo lo de la pantalla Caja.
 pub fn overview(conn: &Connection) -> AppResult<CashOverview> {
     Ok(CashOverview {

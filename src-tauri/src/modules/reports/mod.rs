@@ -7,6 +7,7 @@
 //!   canceladas no suman en el total: se cuentan aparte.
 //! - Los importes van en centavos, como en todo el programa.
 
+pub mod export;
 pub mod sample;
 
 use rusqlite::{params, Connection};
@@ -87,7 +88,7 @@ fn user(msg: &str) -> AppError {
 
 /// Revisa que sean fechas de verdad y que el periodo tenga sentido.
 /// Devuelve cuántos días tiene.
-fn check_period(conn: &Connection, from: &str, to: &str) -> AppResult<i64> {
+pub fn check_period(conn: &Connection, from: &str, to: &str) -> AppResult<i64> {
     let valid = |d: &str| -> AppResult<bool> {
         if d.len() != 10 {
             return Ok(false);
