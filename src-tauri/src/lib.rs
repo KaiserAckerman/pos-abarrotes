@@ -64,6 +64,10 @@ pub fn run() {
                         if let Err(e) = modules::backup::daily_if_needed(&handle.state::<db::Db>()) {
                             tracing::error!(error = ?e, "no se pudo hacer el respaldo diario");
                         }
+                        // Archivos viejos de la carpeta de impresiones (D41).
+                        if let Err(e) = commands::cleanup_print_folder(&handle.state::<db::Db>()) {
+                            tracing::error!(error = ?e, "no se pudo limpiar la carpeta de impresiones");
+                        }
                         std::thread::sleep(std::time::Duration::from_secs(30 * 60));
                     });
                 }
@@ -128,6 +132,7 @@ pub fn run() {
             commands::whatsapp_hide,
             commands::whatsapp_reload,
             commands::print_files,
+            commands::print_mark,
             commands::print_file_bytes,
             commands::print_file_open,
             commands::print_folder_open,

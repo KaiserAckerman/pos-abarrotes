@@ -2,6 +2,12 @@
 
 Notas de cada versión en español sencillo.
 
+## 0.4.0 (sin publicar)
+
+- Impresiones: dos listas, **Por imprimir** y **Ya impresos o quitados**. Al terminar de imprimir, el programa pregunta "¿Salieron bien las hojas?" y, si sí, los archivos pasan a "Ya impresos".
+- Impresiones: cada archivo tiene "Ya se imprimió" y "Quitar" (con "Deshacer"). Los de "Ya impresos o quitados" se pueden regresar a "Por imprimir". También se pueden quitar varios elegidos a la vez.
+- Impresiones: para no llenar la computadora, los archivos impresos o quitados se borran solos una semana después, y cualquier archivo a los 15 días de haber llegado.
+
 ## 0.3.1 (2026-12-10)
 
 - Mac: WhatsApp ya no pide "actualizar Safari"; la pestaña WhatsApp abre normal.

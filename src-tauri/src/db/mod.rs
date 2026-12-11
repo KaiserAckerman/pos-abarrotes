@@ -23,6 +23,7 @@ const MIGRATION_FILES: &[&str] = &[
     include_str!("../../migrations/0005_cash_count.sql"),
     include_str!("../../migrations/0006_printing_always_on.sql"),
     include_str!("../../migrations/0007_print_job_sender.sql"),
+    include_str!("../../migrations/0008_print_job_status.sql"),
 ];
 
 static MIGRATIONS: LazyLock<Migrations<'static>> =

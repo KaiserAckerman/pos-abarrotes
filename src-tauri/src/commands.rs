@@ -672,11 +672,40 @@ pub struct PrintFolder {
 pub fn print_files(db: State<'_, Db>) -> AppResult<PrintFolder> {
     let dir = print_dir(&db)?;
     let mut files = printing::list(&dir)?;
-    let senders = printing::jobs::senders(&*lock(&db)?)?;
+    let infos = printing::jobs::infos(&*lock(&db)?)?;
     for f in &mut files {
-        f.sender = senders.get(&f.name).cloned();
+        if let Some(info) = infos.get(&f.name) {
+            f.sender = info.sender.clone();
+            f.status = info.status;
+            f.status_at = info.status_at.clone();
+        }
     }
     Ok(PrintFolder { path: dir.display().to_string(), files })
+}
+
+/// "Ya se imprimió", "Quitar de la lista" o "Regresar a Por imprimir" (D41),
+/// para uno o varios archivos de la carpeta.
+#[tauri::command]
+pub fn print_mark(db: State<'_, Db>, names: Vec<String>, status: printing::jobs::Status) -> AppResult<()> {
+    let dir = print_dir(&db)?;
+    for name in &names {
+        printing::path_of(&dir, name)?;
+    }
+    printing::jobs::set_status(&mut *lock(&db)?, &names, status)
+}
+
+/// Borra de la carpeta de impresiones lo que ya no hace falta (D41): lo
+/// impreso o quitado hace más de una semana y cualquier archivo de hace más
+/// de 15 días. Se llama al abrir el programa y cada media hora.
+pub fn cleanup_print_folder(db: &Db) -> AppResult<()> {
+    let dir = print_dir(db)?;
+    let done = printing::jobs::done_before(&*lock(db)?, printing::KEEP_DONE_DAYS)?;
+    let max_age = std::time::Duration::from_secs(printing::KEEP_ANY_DAYS * 86_400);
+    let removed = printing::cleanup(&dir, &done, max_age, std::time::SystemTime::now())?;
+    if !removed.is_empty() {
+        tracing::info!(count = removed.len(), "archivos viejos borrados de impresiones");
+    }
+    Ok(())
 }
 
 /// Contenido de un archivo de la carpeta de impresiones, para la vista
