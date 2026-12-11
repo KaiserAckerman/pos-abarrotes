@@ -166,6 +166,7 @@
     {/if}
 
     <h2>Cortes anteriores</h2>
+    <p class="hint">Aquí salen los últimos 10. Los de cualquier fecha están en Reportes, en "Cortes de caja".</p>
     {#if data.recentClosings.length === 0}
       <p class="hint">Todavía no se ha hecho ningún corte.</p>
     {:else}

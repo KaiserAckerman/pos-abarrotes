@@ -2,6 +2,11 @@
 
 Notas de cada versión en español sencillo.
 
+## 0.5.0 (sin publicar)
+
+- Reportes: pestaña **Cortes de caja**. Muestra los cortes de cualquier fecha (en Caja solo salen los últimos 10), cuántos cuadraron y en cuántos faltó o sobró dinero. Tocando un corte se ven sus cuentas: fondo, efectivo de las ventas, dinero que se metió o se sacó.
+- Reportes: botón **Descargar en Excel**. Guarda en Descargas un archivo de Excel del periodo con hojas de resumen, ventas por día, cada venta, productos y cortes, y lo abre.
+
 ## 0.4.0 (2026-12-11)
 
 - Impresiones: dos listas, **Por imprimir** y **Ya impresos o quitados**. Al terminar de imprimir, el programa pregunta "¿Salieron bien las hojas?" y, si sí, los archivos pasan a "Ya impresos".

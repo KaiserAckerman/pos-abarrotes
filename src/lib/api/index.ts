@@ -730,3 +730,13 @@ export interface ProductsReport {
 export function reportProducts(from: string, to: string): Promise<ProductsReport> {
   return invoke<ProductsReport>("report_products", { from, to });
 }
+
+/** Cortes de caja hechos en el periodo (cualquier fecha), del más nuevo al más viejo. */
+export function reportClosings(from: string, to: string): Promise<Closing[]> {
+  return invoke<Closing[]>("report_closings", { from, to });
+}
+
+/** "Descargar en Excel": guarda el reporte en Descargas y lo abre. Regresa la ruta. */
+export function reportExport(from: string, to: string): Promise<string> {
+  return invoke<string>("report_export", { from, to });
+}

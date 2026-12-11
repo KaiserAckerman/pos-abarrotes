@@ -5,9 +5,19 @@
   import Icon from "../components/Icon.svelte";
   import BarChart, { type Bar } from "../components/BarChart.svelte";
   import ProductsReport from "../components/ProductsReport.svelte";
-  import { reportPeriod, reportProducts, type PeriodReport, type ProductsReport as Products } from "../api";
+  import ClosingsReport from "../components/ClosingsReport.svelte";
+  import {
+    reportClosings,
+    reportExport,
+    reportPeriod,
+    reportProducts,
+    type Closing,
+    type PeriodReport,
+    type ProductsReport as Products,
+  } from "../api";
   import { formatCents } from "../utils/money";
 
+  type View = "sales" | "products" | "closings";
   type PeriodId = "today" | "yesterday" | "week" | "month" | "lastMonth" | "last30" | "custom";
 
   const periods: { id: PeriodId; label: string }[] = [
@@ -87,10 +97,31 @@
   let loading = $state(false);
   let asTable = $state(false);
   /** Qué se ve: el resumen de ventas o los productos. */
-  let view = $state<"sales" | "products">("sales");
+  let view = $state<View>("sales");
   let products = $state<Products | null>(null);
+  let closings = $state<Closing[] | null>(null);
 
-  async function load(which: "sales" | "products") {
+  // "Descargar en Excel"
+  let exporting = $state(false);
+  let exported = $state<string | null>(null);
+  let exportError = $state<string | null>(null);
+
+  async function exportExcel() {
+    const [from, to] = rangeOf(period);
+    exporting = true;
+    exported = null;
+    exportError = null;
+    try {
+      const path = await reportExport(from, to);
+      exported = path.split(/[\\/]/).pop() ?? path;
+    } catch (e) {
+      exportError = String(e);
+    } finally {
+      exporting = false;
+    }
+  }
+
+  async function load(which: View) {
     const [from, to] = rangeOf(period);
     if (!from || !to) return;
     loading = true;
@@ -98,10 +129,12 @@
     try {
       report = await reportPeriod(from, to);
       products = which === "products" ? await reportProducts(from, to) : null;
+      closings = which === "closings" ? await reportClosings(from, to) : null;
     } catch (e) {
       error = String(e);
       report = null;
       products = null;
+      closings = null;
     } finally {
       loading = false;
     }
@@ -112,6 +145,8 @@
     void period;
     void customFrom;
     void customTo;
+    exported = null;
+    exportError = null;
     load(view);
   });
 
@@ -172,11 +207,31 @@
 <section class="card reports">
   <div class="head">
     <h1>Reportes</h1>
-    <button class="btn small" onclick={() => (asTable = !asTable)} aria-pressed={asTable}>
-      <Icon name={asTable ? "chart-bar" : "list-checks"} />
-      {asTable ? "Ver como gráfica" : "Ver como tabla"}
-    </button>
+    <div class="tools">
+      {#if view !== "closings"}
+        <button class="btn small" onclick={() => (asTable = !asTable)} aria-pressed={asTable}>
+          <Icon name={asTable ? "chart-bar" : "list-checks"} />
+          {asTable ? "Ver como gráfica" : "Ver como tabla"}
+        </button>
+      {/if}
+      <button class="btn small" onclick={exportExcel} disabled={exporting || !report}>
+        <Icon name="file-xls" />
+        {exporting ? "Guardando…" : "Descargar en Excel"}
+      </button>
+    </div>
   </div>
+  {#if exported}
+    <div class="ok" role="status">
+      <Icon name="check-circle" />
+      <span>Se guardó en Descargas como <strong>{exported}</strong> y se abrió.</span>
+    </div>
+  {/if}
+  {#if exportError}
+    <div class="infobar" role="alert">
+      <Icon name="warning" />
+      <span>{exportError}</span>
+    </div>
+  {/if}
 
   <div class="views" role="tablist" aria-label="Qué ver">
     <button class="view" class:selected={view === "sales"} role="tab" aria-selected={view === "sales"}
@@ -188,6 +243,11 @@
       onclick={() => (view = "products")}>
       <Icon name="package" />
       Productos
+    </button>
+    <button class="view" class:selected={view === "closings"} role="tab" aria-selected={view === "closings"}
+      onclick={() => (view = "closings")}>
+      <Icon name="cash-register" />
+      Cortes de caja
     </button>
   </div>
 
@@ -226,7 +286,13 @@
   {:else if report}
     <p class="range" class:loading>{rangeText(report.from, report.to)}</p>
 
-    {#if view === "products"}
+    {#if view === "closings"}
+      {#if closings}
+        <ClosingsReport {closings} />
+      {:else}
+        <p class="label">Cargando…</p>
+      {/if}
+    {:else if view === "products"}
       {#if products}
         <p class="hint">
           Total vendido: <strong class="num">{formatCents(report.summary.totalCents)}</strong>
@@ -340,6 +406,24 @@
   }
   .btn :global(.icon) {
     color: var(--color-accent);
+  }
+  .tools {
+    display: flex;
+    gap: var(--space-2);
+  }
+  .small:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .ok {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    margin-top: var(--space-3);
+    color: var(--color-primary-ink);
+  }
+  .infobar {
+    margin-top: var(--space-3);
   }
   .views {
     display: flex;

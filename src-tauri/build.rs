@@ -61,6 +61,8 @@ fn main() {
             "print_folder_open",
             "report_period",
             "report_products",
+            "report_closings",
+            "report_export",
             "test_mode_set",
         ]),
     ))

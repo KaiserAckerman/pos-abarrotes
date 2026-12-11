@@ -143,6 +143,8 @@ pub fn run() {
             commands::print_folder_open,
             commands::report_period,
             commands::report_products,
+            commands::report_closings,
+            commands::report_export,
             commands::test_mode_set,
         ])
         .run(tauri::generate_context!())

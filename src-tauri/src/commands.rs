@@ -844,6 +844,32 @@ pub fn report_products(db: State<'_, Db>, from: String, to: String) -> AppResult
     reports::products(&*lock(&db)?, &from, &to)
 }
 
+/// Reportes: cortes de caja hechos en el periodo (cualquier fecha).
+#[tauri::command]
+pub fn report_closings(db: State<'_, Db>, from: String, to: String) -> AppResult<Vec<Closing>> {
+    let conn = lock(&db)?;
+    reports::check_period(&conn, &from, &to)?;
+    closing::closed_between(&conn, &from, &to)
+}
+
+/// "Descargar en Excel": guarda el reporte del periodo en Descargas y lo
+/// abre con el programa de la PC (Excel). Regresa dónde quedó.
+#[tauri::command]
+pub fn report_export(app: tauri::AppHandle, db: State<'_, Db>, from: String, to: String) -> AppResult<String> {
+    use tauri::Manager;
+    let dir = app
+        .path()
+        .download_dir()
+        .or_else(|_| app.path().document_dir())
+        .map_err(|_| AppError::User("No se encontró la carpeta Descargas.".into()))?;
+    let path = reports::export::write(&*lock(&db)?, &from, &to, &dir)?;
+    // Si no hay programa para abrirlo, queda guardado de todos modos.
+    if let Err(e) = tauri_plugin_opener::open_path(&path, None::<&str>) {
+        tracing::warn!(error = ?e, ?path, "no se pudo abrir el reporte de Excel");
+    }
+    Ok(path.display().to_string())
+}
+
 /// Entra o sale del modo de prueba (ya confirmado en la interfaz) sin
 /// cerrar el programa: cambia a la otra base y carga su venta en curso. La
 /// interfaz se vuelve a dibujar después. Nunca con una venta en curso.

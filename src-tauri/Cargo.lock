@@ -2880,6 +2880,7 @@ dependencies = [
  "csv",
  "rusqlite",
  "rusqlite_migration",
+ "rust_xlsxwriter",
  "serde",
  "serde_json",
  "tauri",
@@ -3122,6 +3123,15 @@ checksum = "7ebdcf690caa87fbe286387def857714dd5582121df5bc1e985cbc8bba3bbb7b"
 dependencies = [
  "log",
  "rusqlite",
+]
+
+[[package]]
+name = "rust_xlsxwriter"
+version = "0.105.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2eedbb371a442ed16337a70bcbe143a1a4a2ecea6b0339dd0a62aa763a10604a"
+dependencies = [
+ "zip",
 ]
 
 [[package]]
