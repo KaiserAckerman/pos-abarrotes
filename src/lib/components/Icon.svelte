@@ -58,6 +58,7 @@
   import palette from "@phosphor-icons/core/assets/regular/palette.svg?raw";
   import caretLeft from "@phosphor-icons/core/assets/regular/caret-left.svg?raw";
   import caretRight from "@phosphor-icons/core/assets/regular/caret-right.svg?raw";
+  import scan from "@phosphor-icons/core/assets/regular/scan.svg?raw";
 
   const icons = {
     "shopping-cart": shoppingCart,
@@ -117,6 +118,7 @@
     palette,
     "caret-left": caretLeft,
     "caret-right": caretRight,
+    scan,
   } as const;
 
   export type IconName = keyof typeof icons;

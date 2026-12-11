@@ -10,6 +10,7 @@
   import { listen } from "@tauri-apps/api/event";
   import Icon, { type IconName } from "../components/Icon.svelte";
   import PrintLayoutDialog from "../components/PrintLayoutDialog.svelte";
+  import ScanDialog from "../components/ScanDialog.svelte";
   import {
     PRINT_FILE_ARRIVED,
     printFileOpen,
@@ -53,6 +54,9 @@
 
   /** Archivos que se están acomodando para imprimir. */
   let layoutFiles = $state<PrintFile[] | null>(null);
+
+  /** Ventana de "Escanear" abierta. */
+  let scanning = $state(false);
 
   /** Qué lista se ve: la de por imprimir o la de ya impresos o quitados. */
   let tab = $state<"pending" | "done">("pending");
@@ -183,6 +187,13 @@
     mark(names, "printed");
   }
 
+  function scanSaved(name: string) {
+    scanning = false;
+    tab = "pending";
+    fresh = [...fresh, name];
+    load();
+  }
+
   function switchTab(to: "pending" | "done") {
     tab = to;
     showAll = false;
@@ -241,6 +252,10 @@
   <header>
     <h1>Impresiones</h1>
     <div class="actions">
+      <button class="btn" onclick={() => (scanning = true)}>
+        <Icon name="scan" />
+        Escanear
+      </button>
       <button class="btn" onclick={onWhatsapp}>
         <Icon name="whatsapp-logo" />
         Ir a WhatsApp
@@ -253,8 +268,8 @@
   </header>
 
   <p class="hint">
-    En WhatsApp, descarga el documento o la foto (en un grupo de fotos, "Descargar todo"). Aquí toca los que vas a
-    imprimir y luego "Imprimir".
+    En WhatsApp, descarga el documento o la foto (en un grupo de fotos, "Descargar todo"), o usa "Escanear". Aquí toca
+    los que vas a imprimir y luego "Imprimir".
   </p>
 
   {#if error}
@@ -445,6 +460,10 @@
       </div>
     </div>
   </div>
+{/if}
+
+{#if scanning}
+  <ScanDialog onClose={() => (scanning = false)} onSaved={scanSaved} />
 {/if}
 
 {#if layoutFiles}

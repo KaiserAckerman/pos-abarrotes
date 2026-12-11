@@ -31,8 +31,9 @@
 
 ## Escáner
 
-- La multifuncional tiene escáner. El botón **"Escanear"** genera un PDF en la carpeta de impresiones y lo agrega a la bandeja.
-- Opciones técnicas: WIA (Windows Image Acquisition) desde Rust con el crate `windows`, o NAPS2 (open source) por línea de comandos. Decisión pendiente.
+- La multifuncional tiene escáner. El botón **"Escanear"** de Impresiones escanea una hoja a la vez (a color o en blanco y negro, 300 ppp, tamaño carta), deja ver las hojas y quitar alguna, y "Guardar PDF" las junta en un PDF en la carpeta de impresiones, que aparece en "Por imprimir" (D42).
+- Cómo: **WIA** (Windows Image Acquisition, viene con Windows) a través de PowerShell y el objeto COM `WIA.DeviceManager`, con el controlador del fabricante. No se instala nada más (NAPS2 pesa unos 47 MB y habría que instalarlo en la tienda). Las hojas son JPEG en `escaneo-en-curso/` dentro de la carpeta de datos, y el PDF se arma en Rust sin volver a comprimir (`scanner::pdf_from_jpegs`). Los errores de WIA (sin papel, ocupado, apagado) se explican en español.
+- Usa el primer escáner que encuentra y su vidrio (no el alimentador automático). Solo funciona en Windows.
 
 ## WhatsApp (opción A: WhatsApp Web embebido)
 
