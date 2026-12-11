@@ -5,6 +5,7 @@ Notas de cada versión en español sencillo.
 ## 0.5.0 (sin publicar)
 
 - Reportes: pestaña **Cortes de caja**. Muestra los cortes de cualquier fecha (en Caja solo salen los últimos 10), cuántos cuadraron y en cuántos faltó o sobró dinero. Tocando un corte se ven sus cuentas: fondo, efectivo de las ventas, dinero que se metió o se sacó.
+- Escanear: funciona con más multifuncionales. Si el escáner no acepta el tamaño o el formato que pide el programa, lo vuelve a intentar de forma más sencilla, y usa el vidrio aunque la multifuncional tenga alimentador de hojas. Si aun así falla, el aviso muestra un código para soporte.
 - Reportes: botón **Descargar en Excel**. Guarda en Descargas un archivo de Excel del periodo con hojas de resumen, ventas por día, cada venta, productos y cortes, y lo abre.
 
 ## 0.4.0 (2026-12-11)
