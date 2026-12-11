@@ -893,6 +893,30 @@ pub fn scan_page_bytes(db: State<'_, Db>, id: String) -> AppResult<tauri::ipc::R
     Ok(tauri::ipc::Response::new(std::fs::read(path)?))
 }
 
+/// Mueve una hoja antes o después en el PDF.
+#[tauri::command]
+pub fn scan_move(db: State<'_, Db>, id: String, delta: i32) -> AppResult<Vec<scanner::ScannedPage>> {
+    let dir = scan_dir(&db)?;
+    scanner::move_page(&dir, &id, delta)?;
+    scanner::pages(&dir)
+}
+
+/// Gira o recorta una hoja escaneada.
+#[tauri::command]
+pub async fn scan_edit(
+    db: State<'_, Db>,
+    id: String,
+    turns: u8,
+    crop: Option<scanner::Crop>,
+) -> AppResult<Vec<scanner::ScannedPage>> {
+    let dir = scan_dir(&db)?;
+    let path = scanner::page_path(&dir, &id)?;
+    tauri::async_runtime::spawn_blocking(move || scanner::edit_page(&path, turns, crop))
+        .await
+        .map_err(|e| AppError::User(format!("No se pudo cambiar la hoja: {e}")))??;
+    scanner::pages(&dir)
+}
+
 /// Quita una hoja (o todas, si no se dice cuál) del escaneo en curso.
 #[tauri::command]
 pub fn scan_discard(db: State<'_, Db>, id: Option<String>) -> AppResult<Vec<scanner::ScannedPage>> {

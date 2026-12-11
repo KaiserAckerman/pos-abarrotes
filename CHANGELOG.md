@@ -4,6 +4,9 @@ Notas de cada versión en español sencillo.
 
 ## 0.5.0 (sin publicar)
 
+- Escanear: mientras escanea, una barra dice cuánto falta (calculado con lo que tardaron las hojas anteriores). Si la multifuncional no está lista para la siguiente hoja, el programa lo vuelve a intentar solo un par de veces.
+- Escanear: cada hoja tiene **Antes** y **Después** para cambiar su orden en el PDF, y se puede ver en grande para **girarla** o **recortarla**.
+- Impresiones: el botón "Imprimir" de cada archivo ahora es verde.
 - Escanear: el escáner ya no se queda "ocupado" después de la primera hoja (antes había que cerrar el programa para volver a escanear, también con la app Escáner de Windows). Si de verdad está ocupado, el programa espera un momento y lo intenta otra vez.
 - Impresiones: los documentos de **Word** y **Excel** ya se pueden ver, elegir e imprimir como los PDF (hace falta tener Word, Excel o LibreOffice en la computadora; la primera vez tardan unos segundos en prepararse).
 - Impresiones: cada archivo tiene una sola fila de botones: **Ver**, **Abrir** e **Imprimir** (imprime solo ese archivo sin tener que elegirlo). "Ya se imprimió" y "Quitar" están en la barra de abajo al elegir archivos.

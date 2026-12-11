@@ -58,6 +58,8 @@
     "allow-scan-pages",
     "allow-scan-page",
     "allow-scanners-list",
+    "allow-scan-move",
+    "allow-scan-edit",
     "allow-printers-list",
     "allow-print-direct",
     "allow-print-file-pdf",
