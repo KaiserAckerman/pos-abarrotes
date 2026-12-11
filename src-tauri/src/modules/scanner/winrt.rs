@@ -22,7 +22,77 @@ use windows::Storage::StorageFolder;
 use windows::Win32::Foundation::E_FAIL;
 use windows::Win32::System::WinRT::{RoInitialize, RO_INIT_MULTITHREADED};
 
+use std::sync::mpsc;
+use std::time::Duration;
+
+use windows::core::HRESULT;
+use windows_future::{
+    AsyncOperationCompletedHandler, AsyncOperationWithProgressCompletedHandler, AsyncStatus, IAsyncOperation,
+    IAsyncOperationWithProgress,
+};
+
 use super::ScanColor;
+
+/// "Se tardó demasiado" (ERROR_TIMEOUT como HRESULT).
+const TIMED_OUT: HRESULT = HRESULT(0x8007_05B4_u32 as i32);
+
+/// Lo que se espera a que el escáner termine una hoja.
+const SCAN_LIMIT: Duration = Duration::from_secs(170);
+
+/// El resultado de una operación que ya terminó: si falló, con el código de
+/// `ErrorCode`, que es el que dice qué pasó.
+fn finished<T>(status: AsyncStatus, results: windows::core::Result<T>, code: windows::core::Result<HRESULT>) -> windows::core::Result<T> {
+    if status == AsyncStatus::Completed {
+        return results;
+    }
+    match code {
+        Ok(c) if c.is_err() => Err(Error::from(c)),
+        _ => results,
+    }
+}
+
+// Se espera con el aviso de "terminó" y sin preguntar antes el estado: con
+// algunos escáneres, preguntar el estado de una operación recién creada
+// contesta 80000019 ("no se inició correctamente") mientras el escaneo sí
+// arranca, y el escáner se queda ocupado con esa hoja. Eso hacía
+// `.join()` de windows-future.
+
+fn wait_op<T: windows::core::RuntimeType + 'static>(op: &IAsyncOperation<T>, limit: Duration) -> windows::core::Result<T> {
+    let (tx, rx) = mpsc::channel();
+    op.SetCompleted(&AsyncOperationCompletedHandler::new(move |_, status| {
+        let _ = tx.send(status);
+        Ok(())
+    }))?;
+    let result = match rx.recv_timeout(limit) {
+        Ok(status) => finished(status, op.GetResults(), op.ErrorCode()),
+        Err(_) => {
+            let _ = op.Cancel();
+            Err(Error::from(TIMED_OUT))
+        }
+    };
+    let _ = op.Close();
+    result
+}
+
+fn wait_progress<T: windows::core::RuntimeType + 'static, P: windows::core::RuntimeType + 'static>(
+    op: &IAsyncOperationWithProgress<T, P>,
+    limit: Duration,
+) -> windows::core::Result<T> {
+    let (tx, rx) = mpsc::channel();
+    op.SetCompleted(&AsyncOperationWithProgressCompletedHandler::new(move |_, status| {
+        let _ = tx.send(status);
+        Ok(())
+    }))?;
+    let result = match rx.recv_timeout(limit) {
+        Ok(status) => finished(status, op.GetResults(), op.ErrorCode()),
+        Err(_) => {
+            let _ = op.Cancel();
+            Err(Error::from(TIMED_OUT))
+        }
+    };
+    let _ = op.Close();
+    result
+}
 
 /// Un escáner que Windows conoce.
 pub struct Found {
@@ -45,7 +115,7 @@ fn init() {
 pub fn list() -> windows::core::Result<Vec<Found>> {
     init();
     let selector = ImageScanner::GetDeviceSelector()?;
-    let all = DeviceInformation::FindAllAsyncAqsFilter(&selector)?.join()?;
+    let all = wait_op(&DeviceInformation::FindAllAsyncAqsFilter(&selector)?, Duration::from_secs(30))?;
     let mut out = Vec::new();
     for i in 0..all.Size()? {
         let d = all.GetAt(i)?;
@@ -56,15 +126,21 @@ pub fn list() -> windows::core::Result<Vec<Found>> {
 
 /// El mejor formato que acepta el escáner: JPEG, o PNG o BMP (que después
 /// se pasan a JPEG).
-fn best_format(supported: impl Fn(ImageScannerFormat) -> windows::core::Result<bool>) -> Option<ImageScannerFormat> {
-    [ImageScannerFormat::Jpeg, ImageScannerFormat::Png, ImageScannerFormat::DeviceIndependentBitmap]
-        .into_iter()
-        .find(|f| supported(*f).unwrap_or(false))
+fn best_format(
+    png_first: bool,
+    supported: impl Fn(ImageScannerFormat) -> windows::core::Result<bool>,
+) -> Option<ImageScannerFormat> {
+    let order = if png_first {
+        [ImageScannerFormat::Png, ImageScannerFormat::Jpeg, ImageScannerFormat::DeviceIndependentBitmap]
+    } else {
+        [ImageScannerFormat::Jpeg, ImageScannerFormat::Png, ImageScannerFormat::DeviceIndependentBitmap]
+    };
+    order.into_iter().find(|f| supported(*f).unwrap_or(false))
 }
 
 /// Ajusta el vidrio: color o grises, la resolución y el formato. Lo que el
 /// escáner no acepte se deja como venga.
-fn configure_flatbed(scanner: &ImageScanner, color: ScanColor, dpi: u32) -> windows::core::Result<()> {
+fn configure_flatbed(scanner: &ImageScanner, color: ScanColor, dpi: u32, png_first: bool) -> windows::core::Result<()> {
     let cfg = scanner.FlatbedConfiguration()?;
     let mode = match color {
         ScanColor::Color => ImageScannerColorMode::Color,
@@ -74,7 +150,7 @@ fn configure_flatbed(scanner: &ImageScanner, color: ScanColor, dpi: u32) -> wind
         let _ = cfg.SetColorMode(mode);
     }
     let _ = cfg.SetDesiredResolution(ImageScannerResolution { DpiX: dpi as f32, DpiY: dpi as f32 });
-    if let Some(f) = best_format(|f| cfg.IsFormatSupported(f)) {
+    if let Some(f) = best_format(png_first, |f| cfg.IsFormatSupported(f)) {
         let _ = cfg.SetFormat(f);
     }
     Ok(())
@@ -83,7 +159,7 @@ fn configure_flatbed(scanner: &ImageScanner, color: ScanColor, dpi: u32) -> wind
 /// En "Configuración automática" solo se puede escoger el formato.
 fn configure_auto(scanner: &ImageScanner) -> windows::core::Result<()> {
     let cfg = scanner.AutoConfiguration()?;
-    if let Some(f) = best_format(|f| cfg.IsFormatSupported(f)) {
+    if let Some(f) = best_format(false, |f| cfg.IsFormatSupported(f)) {
         let _ = cfg.SetFormat(f);
     }
     Ok(())
@@ -103,6 +179,10 @@ pub enum Order {
     FlatbedFirst,
     /// Primero "Configuración automática" (lo que hace la app Escáner).
     AutoFirst,
+    /// Como venga: automático (o el vidrio) sin cambiar ningún ajuste.
+    Plain,
+    /// El vidrio en PNG (lo que guarda la app Escáner de Windows).
+    FlatbedPng,
 }
 
 fn describe(e: &Error) -> String {
@@ -120,23 +200,13 @@ pub fn scan(id: &str, color: ScanColor, dpi: u32, folder: &Path, order: Order) -
         notes.push(format!("{step}: {}", describe(&e)));
         Failure { error: e, notes }
     };
-    let opening = match ImageScanner::FromIdAsync(&HSTRING::from(id)) {
-        Ok(op) => {
-            let r = op.join().map_err(|e| match op.ErrorCode() {
-                Ok(code) if code.is_err() => Error::from(code),
-                _ => e,
-            });
-            let _ = op.Close();
-            r
-        }
-        Err(e) => Err(e),
-    };
+    let opening = ImageScanner::FromIdAsync(&HSTRING::from(id)).and_then(|op| wait_op(&op, Duration::from_secs(60)));
     let scanner = match opening {
         Ok(s) => s,
         Err(e) => return Err(fail("abrir el escáner", e, notes)),
     };
     let target = match StorageFolder::GetFolderFromPathAsync(&HSTRING::from(folder.to_string_lossy().as_ref()))
-        .and_then(|op| op.join())
+        .and_then(|op| wait_op(&op, Duration::from_secs(30)))
     {
         Ok(t) => t,
         Err(e) => return Err(fail("abrir la carpeta", e, notes)),
@@ -146,7 +216,7 @@ pub fn scan(id: &str, color: ScanColor, dpi: u32, folder: &Path, order: Order) -
     let auto = scanner.IsScanSourceSupported(ImageScannerScanSource::AutoConfigured).unwrap_or(false);
     let mut sources = Vec::new();
     match order {
-        Order::FlatbedFirst => {
+        Order::FlatbedFirst | Order::FlatbedPng => {
             if flatbed {
                 sources.push(ImageScannerScanSource::Flatbed);
             }
@@ -154,7 +224,7 @@ pub fn scan(id: &str, color: ScanColor, dpi: u32, folder: &Path, order: Order) -
                 sources.push(ImageScannerScanSource::AutoConfigured);
             }
         }
-        Order::AutoFirst => {
+        Order::AutoFirst | Order::Plain => {
             if auto {
                 sources.push(ImageScannerScanSource::AutoConfigured);
             }
@@ -183,8 +253,10 @@ pub fn scan(id: &str, color: ScanColor, dpi: u32, folder: &Path, order: Order) -
         } else {
             "predeterminado"
         };
-        let prepared = if source == ImageScannerScanSource::Flatbed {
-            configure_flatbed(&scanner, color, dpi)
+        let prepared = if order == Order::Plain {
+            Ok(())
+        } else if source == ImageScannerScanSource::Flatbed {
+            configure_flatbed(&scanner, color, dpi, order == Order::FlatbedPng)
         } else if source == ImageScannerScanSource::AutoConfigured {
             configure_auto(&scanner)
         } else {
@@ -193,26 +265,7 @@ pub fn scan(id: &str, color: ScanColor, dpi: u32, folder: &Path, order: Order) -
         if let Err(e) = prepared {
             notes.push(format!("{name}: no aceptó los ajustes ({})", describe(&e)));
         }
-        let attempt = scanner.ScanFilesToFolderAsync(source, &target).and_then(|op| {
-            let result = op.join();
-            // Si falló, el código de verdad está en ErrorCode: GetResults
-            // solo dice 80000019 ("no se empezó bien").
-            let result = result.map_err(|e| {
-                let status = op.Status().map(|s| s.0).unwrap_or(-1);
-                match op.ErrorCode() {
-                    Ok(code) if code.is_err() => {
-                        notes.push(format!("{name}: estado {status}, {}", describe(&e)));
-                        Error::from(code)
-                    }
-                    _ => {
-                        notes.push(format!("{name}: estado {status}, sin código aparte"));
-                        e
-                    }
-                }
-            });
-            let _ = op.Close();
-            result
-        });
+        let attempt = scanner.ScanFilesToFolderAsync(source, &target).and_then(|op| wait_progress(&op, SCAN_LIMIT));
         match attempt {
             Ok(result) => {
                 let files = result.ScannedFiles().and_then(|f| {

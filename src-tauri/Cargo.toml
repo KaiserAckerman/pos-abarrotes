@@ -62,6 +62,8 @@ windows = { version = "0.62", features = [
   "Win32_System_WinRT",
 ] }
 webview2-com = "0.39"
+# Para esperar al escáner sin preguntar antes su estado (D46).
+windows-future = "0.3"
 
 [profile.release]
 # Instalador más chico para la PC de la tienda.

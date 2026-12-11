@@ -4,6 +4,8 @@ Notas de cada versión en español sencillo.
 
 ## 0.5.0 (sin publicar)
 
+- Escanear: arreglado el error 80000019. El programa daba la hoja por fallada antes de que el escáner terminara, y entonces el escáner se quedaba ocupado.
+- Impresiones: los documentos de Word y Excel se preparan solos en cuanto llegan (dice "Preparando para imprimir…" y luego sale la miniatura de la primera hoja), así que al tocar "Imprimir" ya no hay que esperar.
 - Escanear: mientras escanea, una barra dice cuánto falta (calculado con lo que tardaron las hojas anteriores). Si la multifuncional no está lista para la siguiente hoja, el programa lo vuelve a intentar solo un par de veces.
 - Escanear: cada hoja tiene **Antes** y **Después** para cambiar su orden en el PDF, y se puede ver en grande para **girarla** o **recortarla**.
 - Impresiones: el botón "Imprimir" de cada archivo ahora es verde.

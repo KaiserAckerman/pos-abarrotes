@@ -22,7 +22,7 @@
     type PrintFileKind,
     type PrintFolder,
   } from "../api";
-  import { bigView, canPrint, isOffice, release, thumbnail, type Thumb } from "../printing";
+  import { bigView, canPrint, isOffice, officeThumb, release, thumbnail, type Thumb } from "../printing";
 
   let { onWhatsapp }: { onWhatsapp: () => void } = $props();
 
@@ -44,6 +44,8 @@
   let fresh = $state<string[]>([]);
   /** Miniaturas ya hechas, por nombre. */
   let thumbs = $state<Record<string, Thumb>>({});
+  /** Word o Excel que se están convirtiendo en segundo plano. */
+  let preparing = $state<string[]>([]);
   /** Nombres elegidos para imprimir. */
   let selected = $state<string[]>([]);
 
@@ -88,8 +90,17 @@
   /** Hace las miniaturas de lo que se ve, una por una. */
   async function loadThumbs() {
     for (const f of shown) {
-      if (thumbs[f.name] || !canPrint(f)) continue;
+      if (thumbs[f.name] || !canPrint(f) || isOffice(f)) continue;
       const t = await thumbnail(f);
+      thumbs = { ...thumbs, [f.name]: t };
+    }
+    // Word y Excel al final: convertirlos tarda (abre Word sin ventana), y
+    // así al tocar "Imprimir" ya están listos.
+    for (const f of shown) {
+      if (thumbs[f.name] || !isOffice(f) || f.status !== "pending") continue;
+      preparing = [...preparing, f.name];
+      const t = await officeThumb(f);
+      preparing = preparing.filter((n) => n !== f.name);
       thumbs = { ...thumbs, [f.name]: t };
     }
   }
@@ -362,6 +373,8 @@
                   <Icon name={f.status === "printed" ? "check-circle" : "x-circle"} size={20} />
                   {doneText(f)}
                 </span>
+              {:else if preparing.includes(f.name)}
+                <span class="label">Preparando para imprimir…</span>
               {:else if !canPrint(f)}
                 <span class="label">Este se imprime con "Abrir".</span>
               {/if}

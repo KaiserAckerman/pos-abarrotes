@@ -109,10 +109,13 @@ export function thumbnail(f: PrintFile): Promise<Thumb> {
 }
 
 async function makeThumb(f: PrintFile): Promise<Thumb> {
-  // Word y Excel no llevan miniatura: convertirlos tarda y abriría Word por
-  // cada archivo de la lista. Se convierten al verlos o imprimirlos.
+  // Word y Excel no llevan miniatura aquí: la hace `officeThumb`, que
+  // primero los convierte (en segundo plano, uno por uno).
   if (!canPrint(f) || isOffice(f)) return { url: null, pages: 0 };
-  const blob = await fileBlob(f);
+  return thumbOf(f, await fileBlob(f));
+}
+
+async function thumbOf(f: PrintFile, blob: Blob): Promise<Thumb> {
   if (f.kind === "image") {
     const bitmap = await createImageBitmap(blob, { resizeWidth: THUMB_WIDTH, resizeQuality: "medium" });
     const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
@@ -129,6 +132,24 @@ async function makeThumb(f: PrintFile): Promise<Thumb> {
   } finally {
     close();
   }
+}
+
+/**
+ * Convierte un Word o Excel a PDF (la computadora lo guarda para no volver
+ * a convertirlo) y hace su miniatura. Se llama en segundo plano en cuanto
+ * el archivo aparece en "Por imprimir", para que al tocar "Ver" o
+ * "Imprimir" ya esté listo (D47).
+ */
+export function officeThumb(f: PrintFile): Promise<Thumb> {
+  const key = `${f.name}|${f.bytes}|${f.receivedAt}|pdf`;
+  let t = thumbs.get(key);
+  if (!t) {
+    t = fileBlob(f)
+      .then((blob) => thumbOf({ ...f, kind: "pdf" }, blob))
+      .catch(() => ({ url: null, pages: 0 }));
+    thumbs.set(key, t);
+  }
+  return t;
 }
 
 async function renderPage(page: import("pdfjs-dist").PDFPageProxy, scale: number): Promise<HTMLCanvasElement> {
