@@ -3,7 +3,7 @@
 > Este archivo dice **en qué va el proyecto**. Se actualiza al final de cada sesión de trabajo, en el mismo PR (regla de `CLAUDE.md`). Las fases vienen de `01-vision-y-alcance.md`; la fase 1 se dividió en etapas para poder avanzar una por PR.
 
 **Última actualización:** 2026-12-11
-**Versión del código:** 0.3.1 más la bandeja de impresiones, el escáner y la primera parte de Reportes con el modo de prueba (PR #28 a #31, en `CHANGELOG.md` como "0.4.0 (sin publicar)"). Publicada: la 0.3.1 (Windows y Mac).
+**Versión del código:** 0.4.0 (PR #32): bandeja de impresiones, escáner, Reportes (ventas y productos) y modo de prueba. Publicada: la 0.3.1 (Windows y Mac); la 0.4.0 sale al subir la etiqueta `v0.4.0`.
 **Etapa actual:** Fase 1, etapa **1.9 · Puesta en marcha**. La parte de código ya está (PR #18: peso de productos por kilo, plantilla de Excel, pantalla si la base no abre, guía `docs/puesta-en-marcha.md`, D34). El dueño del proyecto la probó y quedó bien; va en la versión 0.2.0 (PR #19). Falta hacerla en la tienda siguiendo esa guía y publicar la 1.0.0. La 1.8 se probó de verdad: la 0.1.1 se actualizó sola a la 0.1.2.
 
 **En paralelo: Fase 2 · Impresiones.** El dueño del proyecto decidió seguir desarrollando antes de la puesta en marcha. Primera parte hecha (PR #20 y #21, D35 y D36): pestaña WhatsApp dentro del programa, descargas a la carpeta de impresiones y pestaña Impresiones con la lista de archivos. En la primera prueba (PR #20, ventana aparte) WhatsApp se quedó en blanco; el PR #21 lo pasa a pestaña y corrige la causa probable. El dueño del proyecto lo probó y funciona. Segunda parte (PR #22, D37): miniaturas, ver en grande, elegir varios e imprimir, y .zip que se abren solos; probada y funciona. Tercera parte (PR #23, D38): de qué chat llegó cada archivo y "Acomodar e imprimir" (varias fotos por hoja); probada y funciona. Ajustes (PR #24, D39): completas o llenar, y color o blanco y negro, para todas o para una sola foto, y hoja en grande para acercar y recorrer la foto; probados y funcionan. Todo esto va en la versión 0.3.0 (PR #25). Bandeja "Por imprimir" (PR #28, D41) y escáner (PR #29, D42), los dos probados y funcionan. El cobro de impresiones se deja así: el dueño del proyecto decidió que impresiones, copias y escaneos se cobran como un producto más de la categoría Impresiones, tecleando su nombre en Vender, con el precio que se ponga en Productos. **Ahora: Fase 4 · Reportes** (PR #30, D43, primera parte).
@@ -63,7 +63,7 @@ Leyenda: `[x]` hecho · `[~]` en curso o a medias · `[ ]` pendiente
 
 ## Siguientes pasos
 
-1. **Probar Reportes → Productos** (PR #31) en el modo de prueba, y que entrar y salir del modo de prueba ya no deje la ventana en blanco. Luego publicar la **0.4.0** (PR aparte con `node scripts/version.mjs 0.4.0`).
+1. **Probar Reportes → Productos** (PR #31) en el modo de prueba, y que entrar y salir del modo de prueba ya no deje la ventana en blanco. La **0.4.0** se publica al subir la etiqueta `v0.4.0` después de fusionar el PR #32; las PCs con 0.3.x se actualizan solas al abrir.
 2. **Reportes 4.3:** cortes viejos de cualquier fecha (hoy Caja muestra solo los últimos 10) y exportar a Excel (CSV o .xlsx).
 3. **Mercado Pago (fase 3)** al final (D41).
 4. **Precios de los servicios:** el dueño los pone en Productos cuando los tenga (hoy "Sin precio", y con total $0 no se puede cobrar).
@@ -137,3 +137,4 @@ La lista completa de preguntas está en `07-decisiones-y-pendientes.md`.
 | 2026-12-11 | #29 | Fase 2.6: botón "Escanear" (WIA por PowerShell, una hoja a la vez, PDF en la carpeta de impresiones, D42). |
 | 2026-12-11 | #30 | Fase 4.1: pestaña Reportes (resumen del periodo, comparación, ventas por día y por hora) y modo de prueba con un mes de ventas inventadas en otra base (D43). Escáner probado OK; cobro de impresiones como productos normales. |
 | 2026-12-11 | #31 | Fase 4.2: pestaña Productos en Reportes (más vendidos, por categoría, ganancia aproximada, D44). El modo de prueba cambia de base sin cerrar el programa. |
+| 2026-12-11 | #32 | Versión 0.4.0: bandeja de impresiones, escáner, Reportes (ventas y productos) y modo de prueba. |
