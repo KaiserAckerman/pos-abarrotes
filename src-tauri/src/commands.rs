@@ -748,6 +748,45 @@ pub fn print_folder_open(db: State<'_, Db>) -> AppResult<()> {
     })
 }
 
+// --- Impresoras e "Imprimir" directo (D46) ---
+
+/// Impresoras instaladas con su estado, y cuál se usará.
+#[tauri::command]
+pub async fn printers_list(db: State<'_, Db>) -> AppResult<DeviceList<printing::printers::PrinterInfo>> {
+    let saved = settings::text(&*lock(&db)?, settings::PRINTER)?;
+    let devices = tauri::async_runtime::spawn_blocking(printing::printers::list)
+        .await
+        .map_err(|e| AppError::User(format!("No se pudo leer la lista de impresoras: {e}")))?;
+    let chosen = printing::printers::pick(&devices, saved.as_deref()).map(|p| p.name.clone());
+    Ok(DeviceList { supported: cfg!(windows), devices, chosen })
+}
+
+/// "Imprimir": manda lo que se ve (las hojas de "Acomodar e imprimir") a la
+/// impresora elegida sin abrir el cuadro de impresión, y la recuerda.
+#[tauri::command]
+pub async fn print_direct(
+    webview: tauri::Webview,
+    db: State<'_, Db>,
+    printer: String,
+    copies: u32,
+    grayscale: bool,
+) -> AppResult<()> {
+    if printer.trim().is_empty() {
+        return Err(AppError::User("Elige una impresora.".into()));
+    }
+    settings::set_text(&*lock(&db)?, settings::PRINTER, &printer)?;
+    #[cfg(windows)]
+    {
+        let job = printing::printers::PrintJob { printer, copies, grayscale };
+        printing::printers::print_webview(webview, job).await.map_err(AppError::User)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (webview, copies, grayscale);
+        Err(AppError::User("Aquí no se puede imprimir directo. Usa \"Opciones avanzadas\".".into()))
+    }
+}
+
 // --- Escáner (fase 2.6, D42) ---
 
 fn scan_dir(db: &Db) -> AppResult<std::path::PathBuf> {
@@ -770,15 +809,22 @@ pub fn scan_pages(db: State<'_, Db>) -> AppResult<Vec<scanner::ScannedPage>> {
 /// "Escanear hoja": escanea una hoja más y regresa todas las del escaneo.
 /// Tarda; corre en otro hilo para no trabar la ventana.
 #[tauri::command]
-pub async fn scan_page(db: State<'_, Db>, color: scanner::ScanColor) -> AppResult<Vec<scanner::ScannedPage>> {
+pub async fn scan_page(
+    db: State<'_, Db>,
+    color: scanner::ScanColor,
+    device: Option<String>,
+) -> AppResult<Vec<scanner::ScannedPage>> {
     use std::sync::atomic::Ordering;
     let dir = scan_dir(&db)?;
+    if let Some(id) = device.as_deref() {
+        settings::set_text(&*lock(&db)?, settings::SCANNER, id)?;
+    }
     if SCANNING.swap(true, Ordering::SeqCst) {
         return Err(AppError::User("Ya se está escaneando una hoja. Espera a que termine.".into()));
     }
     let result = async {
         let out = scanner::next_page_path(&dir)?;
-        tauri::async_runtime::spawn_blocking(move || scanner::scan_page(&out, color))
+        tauri::async_runtime::spawn_blocking(move || scanner::scan_page(&out, color, device.as_deref()))
             .await
             .map_err(|e| AppError::User(format!("No se pudo escanear: {e}")))??;
         scanner::pages(&dir)
@@ -786,6 +832,28 @@ pub async fn scan_page(db: State<'_, Db>, color: scanner::ScanColor) -> AppResul
     .await;
     SCANNING.store(false, Ordering::SeqCst);
     result
+}
+
+/// Lista de escáneres o impresoras para elegir (D46).
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceList<T> {
+    /// En esta computadora se puede elegir (Windows).
+    pub supported: bool,
+    pub devices: Vec<T>,
+    /// El que se usará si no se elige otro.
+    pub chosen: Option<String>,
+}
+
+/// Escáneres instalados, y cuál se usará.
+#[tauri::command]
+pub async fn scanners_list(db: State<'_, Db>) -> AppResult<DeviceList<scanner::ScannerInfo>> {
+    let saved = settings::text(&*lock(&db)?, settings::SCANNER)?;
+    let devices = tauri::async_runtime::spawn_blocking(scanner::scanners)
+        .await
+        .map_err(|e| AppError::User(format!("No se pudo leer la lista de escáneres: {e}")))?;
+    let chosen = scanner::pick_scanner(&devices, saved.as_deref()).map(|s| s.id.clone());
+    Ok(DeviceList { supported: cfg!(windows), devices, chosen })
 }
 
 /// Imagen de una hoja escaneada, para verla antes de guardar.

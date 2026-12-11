@@ -1,11 +1,15 @@
-//! Escáner (fase 2.6, D42). Escanea una hoja a la vez con WIA (Windows Image
-//! Acquisition), que trae Windows y funciona con el controlador del
-//! fabricante, a través de PowerShell y el objeto COM `WIA.DeviceManager`:
-//! no hay que instalar nada más. Cada hoja queda como JPEG en una carpeta de
+//! Escáner (fase 2.6, D42 y D46). Escanea una hoja a la vez. Primero con el
+//! sistema de escáneres de Windows (`winrt`, el mismo de la app Escáner de
+//! Windows) y, si ahí no hay escáner o no se puede, con WIA (Windows Image
+//! Acquisition) a través de PowerShell y el objeto COM `WIA.DeviceManager`.
+//! No hay que instalar nada. Cada hoja queda como JPEG en una carpeta de
 //! trabajo; al terminar, las hojas se juntan en un PDF que va a la carpeta de
 //! impresiones y aparece en "Por imprimir".
 //!
 //! Solo funciona en Windows. En otros sistemas `scan_page` dice que no.
+
+#[cfg(windows)]
+mod winrt;
 
 use std::path::{Path, PathBuf};
 
@@ -51,6 +55,68 @@ pub struct ScannedPage {
     pub id: String,
     pub width: u32,
     pub height: u32,
+}
+
+/// Un escáner que se puede elegir.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScannerInfo {
+    pub id: String,
+    pub name: String,
+    /// Windows lo tiene activado. Que conteste de verdad solo se sabe al
+    /// escanear.
+    pub ready: bool,
+}
+
+/// Los escáneres que Windows conoce. Si no se pueden leer, lista vacía (y
+/// al escanear se intenta con WIA).
+#[cfg(windows)]
+pub fn scanners() -> Vec<ScannerInfo> {
+    match winrt::list() {
+        Ok(list) => list.into_iter().map(|f| ScannerInfo { id: f.id, name: f.name, ready: f.enabled }).collect(),
+        Err(e) => {
+            tracing::warn!(error = ?e, "no se pudo leer la lista de escáneres de Windows");
+            Vec::new()
+        }
+    }
+}
+
+#[cfg(not(windows))]
+pub fn scanners() -> Vec<ScannerInfo> {
+    Vec::new()
+}
+
+/// El escáner que se va a usar: el elegido si sigue en la lista; si no, el
+/// primero activado; si no, el primero.
+pub fn pick_scanner<'a>(list: &'a [ScannerInfo], wanted: Option<&str>) -> Option<&'a ScannerInfo> {
+    wanted
+        .and_then(|w| list.iter().find(|s| s.id == w))
+        .or_else(|| list.iter().find(|s| s.ready))
+        .or_else(|| list.first())
+}
+
+/// Pasa la imagen que dejó el escáner a JPEG (si ya es JPEG, se deja igual).
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn to_jpeg(bytes: &[u8]) -> AppResult<Vec<u8>> {
+    if jpeg_info(bytes).is_some() {
+        return Ok(bytes.to_vec());
+    }
+    let img = image::load_from_memory(bytes).map_err(|e| {
+        tracing::warn!(error = %e, "no se pudo leer la imagen del escáner");
+        AppError::User("El escáner regresó una imagen que no se pudo leer. Vuelve a intentarlo.".into())
+    })?;
+    let mut out = Vec::new();
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, 90);
+    let result = if img.color().has_color() {
+        img.to_rgb8().write_with_encoder(encoder)
+    } else {
+        img.to_luma8().write_with_encoder(encoder)
+    };
+    result.map_err(|e| {
+        tracing::warn!(error = %e, "no se pudo pasar la hoja a JPEG");
+        AppError::User("No se pudo guardar la hoja escaneada.".into())
+    })?;
+    Ok(out)
 }
 
 /// Carpeta de trabajo (se crea si no existe).
@@ -356,9 +422,58 @@ pub fn explain(output: &str) -> Result<(), String> {
 }
 
 /// Escanea una hoja y la guarda como JPEG en `out`. Tarda (de 10 segundos a
-/// un minuto): se llama desde otro hilo.
+/// un minuto): se llama desde otro hilo. `device` es el escáner elegido en la
+/// lista (si no hay, el primero).
+///
+/// Primero con el sistema de Windows. Si ahí no hay escáner, o falla con un
+/// error que no es del escáner (papel, tapa, ocupado), se intenta con WIA.
+/// Si los dos fallan se explica el primer error.
 #[cfg(windows)]
-pub fn scan_page(out: &Path, color: ScanColor) -> AppResult<()> {
+pub fn scan_page(out: &Path, color: ScanColor, device: Option<&str>) -> AppResult<()> {
+    let list = scanners();
+    let mut winrt_error: Option<String> = None;
+    if let Some(dev) = pick_scanner(&list, device) {
+        let tmp = out.with_extension("tmp");
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp)?;
+        let result = winrt::scan(&dev.id, color, DPI, &tmp);
+        let saved = match result {
+            Ok(file) => std::fs::read(&file).map_err(AppError::from).and_then(|b| to_jpeg(&b)).and_then(|jpeg| {
+                std::fs::write(out, jpeg)?;
+                Ok(())
+            }),
+            Err(e) => {
+                let code = e.code().0 as u32;
+                let text = format!("ERR:{code:08X}");
+                tracing::warn!(error = ?e, scanner = %dev.name, "falló el escaneo con Windows");
+                // Errores del escáner (papel, tapa, ocupado, cancelado): WIA
+                // no lo arreglaría.
+                if code >> 16 == 0x8021 || code == 0x8000_4004 {
+                    let _ = std::fs::remove_dir_all(&tmp);
+                    return Err(AppError::User(explain(&text).unwrap_err()));
+                }
+                winrt_error = Some(text);
+                Ok(())
+            }
+        };
+        let _ = std::fs::remove_dir_all(&tmp);
+        saved?;
+        if winrt_error.is_none() {
+            return Ok(());
+        }
+    }
+    match scan_wia(out, color) {
+        Ok(()) => Ok(()),
+        Err(wia) => Err(match winrt_error {
+            Some(text) => AppError::User(explain(&text).unwrap_err()),
+            None => wia,
+        }),
+    }
+}
+
+/// El método anterior (D42): WIA por PowerShell.
+#[cfg(windows)]
+fn scan_wia(out: &Path, color: ScanColor) -> AppResult<()> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     let output = std::process::Command::new("powershell.exe")
@@ -374,11 +489,11 @@ pub fn scan_page(out: &Path, color: ScanColor) -> AppResult<()> {
         })?;
     let text = String::from_utf8_lossy(&output.stdout);
     if let Err(message) = explain(&text) {
-        tracing::warn!(output = %text.trim(), stderr = %String::from_utf8_lossy(&output.stderr).trim(), "falló el escaneo");
+        tracing::warn!(output = %text.trim(), stderr = %String::from_utf8_lossy(&output.stderr).trim(), "falló el escaneo con WIA");
         let _ = std::fs::remove_file(out);
         return Err(AppError::User(message));
     }
-    tracing::info!(output = %text.trim(), stderr = %String::from_utf8_lossy(&output.stderr).trim(), "hoja escaneada");
+    tracing::info!(output = %text.trim(), stderr = %String::from_utf8_lossy(&output.stderr).trim(), "hoja escaneada con WIA");
     let bytes = std::fs::read(out)?;
     if jpeg_info(&bytes).is_none() {
         let _ = std::fs::remove_file(out);
@@ -388,7 +503,7 @@ pub fn scan_page(out: &Path, color: ScanColor) -> AppResult<()> {
 }
 
 #[cfg(not(windows))]
-pub fn scan_page(_out: &Path, _color: ScanColor) -> AppResult<()> {
+pub fn scan_page(_out: &Path, _color: ScanColor, _device: Option<&str>) -> AppResult<()> {
     Err(AppError::User("El escáner solo funciona en la computadora de la tienda (Windows).".into()))
 }
 
@@ -457,6 +572,39 @@ mod tests {
         discard(&dir, None).unwrap();
         assert!(pages(&dir).unwrap().is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pasa_png_a_jpeg_y_deja_el_jpeg_igual() {
+        let mut png = Vec::new();
+        image::RgbImage::from_pixel(40, 30, image::Rgb([200, 30, 30]))
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .unwrap();
+        let jpeg = to_jpeg(&png).unwrap();
+        assert_eq!(jpeg_info(&jpeg), Some(JpegInfo { width: 40, height: 30, components: 3 }));
+        let mut gray = Vec::new();
+        image::GrayImage::from_pixel(10, 20, image::Luma([90]))
+            .write_to(&mut std::io::Cursor::new(&mut gray), image::ImageFormat::Png)
+            .unwrap();
+        assert_eq!(jpeg_info(&to_jpeg(&gray).unwrap()).unwrap().components, 1);
+        let mut bmp = Vec::new();
+        image::RgbImage::from_pixel(8, 8, image::Rgb([0, 0, 255]))
+            .write_to(&mut std::io::Cursor::new(&mut bmp), image::ImageFormat::Bmp)
+            .unwrap();
+        assert!(jpeg_info(&to_jpeg(&bmp).unwrap()).is_some());
+        let same = fake_jpeg(5, 5, 3);
+        assert_eq!(to_jpeg(&same).unwrap(), same);
+        assert!(to_jpeg(b"basura").is_err());
+    }
+
+    #[test]
+    fn elige_el_escaner() {
+        let s = |id: &str, ready: bool| ScannerInfo { id: id.into(), name: id.into(), ready };
+        let list = vec![s("apagado", false), s("bueno", true), s("otro", true)];
+        assert_eq!(pick_scanner(&list, Some("otro")).unwrap().id, "otro");
+        assert_eq!(pick_scanner(&list, Some("ya no")).unwrap().id, "bueno");
+        assert_eq!(pick_scanner(&[s("solo", false)], None).unwrap().id, "solo");
+        assert!(pick_scanner(&[], None).is_none());
     }
 
     #[test]

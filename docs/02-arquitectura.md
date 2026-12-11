@@ -94,8 +94,8 @@ pos-abarrotes/
 | `db` | Conexión SQLite (`rusqlite` con feature `bundled`), modo WAL con `synchronous = FULL` (nada se pierde en un apagón, D24), migraciones al arrancar |
 | `inventory` | Productos y búsqueda (`catalog`), productos de prueba (`demo`), movimientos de stock: entradas, correcciones con motivo e historial (`stock`, D27) |
 | `sales` | Venta en curso (copiada a la base en cada cambio, D24), cálculo de totales, cobro y cierre en una transacción, caja del día (D25), ventas del día y cancelación de ventas cobradas (`history`, D27), fondo, entradas/salidas de efectivo y corte de caja (`closing`, D28) |
-| `printing` | Carpeta de impresiones, lista de sus archivos, bytes para la vista previa e impresión (que se hacen en la interfaz con pdf.js, D37) y abrir los .zip de WhatsApp (hecho, D35 y D37). Pendiente: limpieza de archivos viejos y cobro |
-| `scanner` | Escanear a PDF desde la multifuncional: WIA por PowerShell, una hoja a la vez, y el PDF se arma en Rust (D42) |
+| `printing` | Carpeta de impresiones, lista de sus archivos, bytes para la vista previa e impresión (que se hacen en la interfaz con pdf.js, D37), lista de impresoras con su estado e impresión directa desde el navegador interno (`printers`, D46) y abrir los .zip de WhatsApp (hecho, D35 y D37). Pendiente: limpieza de archivos viejos y cobro |
+| `scanner` | Escanear a PDF desde la multifuncional, una hoja a la vez: sistema de escáneres de Windows (`winrt`, crate `windows`) con WIA por PowerShell de respaldo; la lista de escáneres; el PDF se arma en Rust (D42, D46) |
 | `whatsapp` | WhatsApp Web como pestaña (segundo navegador dentro de la ventana principal, sin permisos) y sus descargas a la carpeta de impresiones (hecho, D35 y D36) |
 | `mercadopago` | Crear órdenes en la terminal, consultar su estado, cancelar, reembolsar |
 | `backup` | Respaldo diario, al cerrar caja, antes de migrar o cargar el catálogo y a mano; copia a la carpeta de Google Drive, retención y restaurar (D30) |
@@ -107,7 +107,7 @@ pos-abarrotes/
 
 - ~~Router del frontend~~: Svelte + Vite sin router (D17).
 - ~~Migraciones~~: `rusqlite_migration` (D18).
-- Impresión de PDF: SumatraPDF incluido como ejecutable externo (rápido de implementar) contra renderizar con `pdfium-render` e imprimir con la API de Windows.
-- Escaneo: WIA directo con el crate `windows` contra invocar NAPS2 por línea de comandos.
+- ~~Impresión de PDF~~: pdf.js y el navegador interno (D37, D46).
+- ~~Escaneo~~: sistema de escáneres de Windows con el crate `windows`, y WIA de respaldo (D42, D46).
 
 Cuando se decidan, se registran en `07-decisiones-y-pendientes.md`.
