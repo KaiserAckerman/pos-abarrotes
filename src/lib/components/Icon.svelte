@@ -60,6 +60,7 @@
   import caretRight from "@phosphor-icons/core/assets/regular/caret-right.svg?raw";
   import scan from "@phosphor-icons/core/assets/regular/scan.svg?raw";
   import caretDown from "@phosphor-icons/core/assets/regular/caret-down.svg?raw";
+  import caretUp from "@phosphor-icons/core/assets/regular/caret-up.svg?raw";
   import crop from "@phosphor-icons/core/assets/regular/crop.svg?raw";
   import slidersHorizontal from "@phosphor-icons/core/assets/regular/sliders-horizontal.svg?raw";
   import creditCard from "@phosphor-icons/core/assets/regular/credit-card.svg?raw";
@@ -124,6 +125,7 @@
     "caret-right": caretRight,
     scan,
     "caret-down": caretDown,
+    "caret-up": caretUp,
     "sliders-horizontal": slidersHorizontal,
     crop,
     "credit-card": creditCard,

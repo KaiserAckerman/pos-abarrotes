@@ -5,6 +5,9 @@
   // escáner, con su estado (D46). Cada hoja se puede mover antes o después,
   // y ver en grande para girarla o recortarla. Mientras escanea, una barra
   // dice cuánto falta, calculado con lo que tardaron las hojas anteriores.
+  // "Credencial (frente y vuelta)" (D51): el frente se escanea en la mitad de
+  // arriba del vidrio y la vuelta en la de abajo; Rust junta las dos en la
+  // misma hoja, como al volver a meter la hoja a la copiadora.
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
   import DevicePicker from "./DevicePicker.svelte";
@@ -37,6 +40,17 @@
   let scanners = $state<DeviceList<ScannerInfo> | null>(null);
   let scannersLoading = $state(false);
   let scanner = $state<string | null>(null);
+
+  /** Qué se escanea: hojas sueltas o una credencial de dos lados. */
+  let kind = $state<"sheets" | "card">("sheets");
+  /** Hoja con el frente de la credencial que espera su vuelta, o null. */
+  let waitingBack = $state<string | null>(null);
+  let backStep = $derived(kind === "card" && waitingBack !== null && pages.some((p) => p.id === waitingBack));
+
+  function chooseKind(k: "sheets" | "card") {
+    kind = k;
+    waitingBack = null;
+  }
 
   async function loadScanners() {
     scannersLoading = true;
@@ -104,7 +118,20 @@
     const started = performance.now();
     progressTimer = setInterval(() => (elapsed = (performance.now() - started) / 1000), 250);
     try {
-      await show(await scanPage(color, scanner));
+      if (backStep && waitingBack) {
+        // La hoja del frente cambia: se vuelve a cargar su imagen.
+        const front = waitingBack;
+        const list = await scanPage(color, scanner, front);
+        waitingBack = null;
+        if (urls[front]) URL.revokeObjectURL(urls[front]);
+        const { [front]: _, ...rest } = urls;
+        urls = rest;
+        await show(list);
+      } else {
+        const list = await scanPage(color, scanner);
+        if (kind === "card") waitingBack = list[list.length - 1]?.id ?? null;
+        await show(list);
+      }
       const took = (performance.now() - started) / 1000;
       // Promedio que se va ajustando, para no brincar por una hoja lenta.
       localStorage.setItem(SECONDS_KEY, String(Math.round(expected * 0.5 + took * 0.5)));
@@ -143,6 +170,8 @@
       const b = urls[other];
       urls = { ...urls, [id]: b, [other]: a };
       if (big === id) big = other;
+      if (waitingBack === id) waitingBack = other;
+      else if (waitingBack === other) waitingBack = id;
       await show(list);
     } catch (e) {
       error = String(e);
@@ -285,6 +314,7 @@
 
   async function remove(id: string) {
     error = null;
+    if (waitingBack === id) waitingBack = null;
     try {
       await show(await scanDiscard(id));
     } catch (e) {
@@ -339,6 +369,14 @@
           onRefresh={loadScanners}
         />
       {/if}
+      <div class="segmented" role="group" aria-label="Qué vas a escanear">
+        <button class="seg" class:on={kind === "sheets"} aria-pressed={kind === "sheets"} disabled={scanning} onclick={() => chooseKind("sheets")}>
+          Hojas
+        </button>
+        <button class="seg" class:on={kind === "card"} aria-pressed={kind === "card"} disabled={scanning} onclick={() => chooseKind("card")}>
+          Credencial (frente y vuelta)
+        </button>
+      </div>
       <div class="segmented" role="group" aria-label="Color">
         <button class="seg" class:on={color === "color"} aria-pressed={color === "color"} disabled={scanning} onclick={() => (color = "color")}>
           A color
@@ -349,11 +387,29 @@
       </div>
     </div>
 
-    <p class="hint">
-      Pon la hoja boca abajo en el vidrio del escáner, cierra la tapa y toca "{pages.length === 0
-        ? "Escanear hoja"
-        : "Escanear otra hoja"}". Para varias hojas, escanéalas una por una y al final guarda todo en un solo PDF.
-    </p>
+    {#if kind === "card"}
+      <div class="card-hint">
+        <div class="glass" aria-hidden="true">
+          <span class="half" class:on={!backStep}>Frente</span>
+          <span class="half" class:on={backStep}>Vuelta</span>
+        </div>
+        <p class="hint">
+          {#if backStep}
+            <strong>Paso 2 de 2.</strong> Voltea la credencial y ponla boca abajo en la <strong>mitad de abajo</strong> del vidrio.
+            Cierra la tapa y toca "Escanear la vuelta". Las dos caras quedan en la misma hoja.
+          {:else}
+            <strong>Paso 1 de 2.</strong> Pon la credencial boca abajo en la <strong>mitad de arriba</strong> del vidrio, cierra la
+            tapa y toca "Escanear el frente".
+          {/if}
+        </p>
+      </div>
+    {:else}
+      <p class="hint">
+        Pon la hoja boca abajo en el vidrio del escáner, cierra la tapa y toca "{pages.length === 0
+          ? "Escanear hoja"
+          : "Escanear otra hoja"}". Para varias hojas, escanéalas una por una y al final guarda todo en un solo PDF.
+      </p>
+    {/if}
 
     {#if error}
       <div class="infobar" role="alert">
@@ -373,6 +429,12 @@
             {/if}
             <span class="expand"><Icon name="arrows-out" size={22} /></span>
           </button>
+          {#if backStep && waitingBack === p.id}
+            <div class="waiting">
+              <span>Falta la vuelta</span>
+              <button class="btn small" disabled={scanning} onclick={() => (waitingBack = null)}>Dejar sin vuelta</button>
+            </div>
+          {/if}
           <div class="caption">
             <span>Hoja {i + 1}</span>
             <button class="btn small" disabled={scanning || saving || busy || pendingRotation} onclick={() => remove(p.id)}>
@@ -402,6 +464,8 @@
           </span>
           <span>Escaneando…</span>
           <span class="label">{remaining > 2 ? `Faltan unos ${remaining} segundos` : "Ya casi termina"}</span>
+        {:else if kind === "card"}
+          {backStep ? "Escanear la vuelta" : "Escanear el frente"}
         {:else}
           {pages.length === 0 ? "Escanear hoja" : "Escanear otra hoja"}
         {/if}
@@ -735,6 +799,47 @@
   }
   .add :global(.icon) {
     color: var(--color-accent);
+  }
+  .card-hint {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+  }
+  /* Dibujo del vidrio: dónde va cada cara. */
+  .glass {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    width: 72px;
+    height: 92px;
+    overflow: hidden;
+    border: 2px solid var(--color-border);
+    border-radius: var(--radius-control);
+    background: var(--color-card);
+  }
+  .half {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-muted-foreground);
+    font-size: var(--text-label);
+  }
+  .half + .half {
+    border-top: 1px dashed var(--color-border);
+  }
+  .half.on {
+    background: var(--color-accent);
+    color: var(--color-on-primary);
+    font-weight: var(--weight-semibold);
+  }
+  .waiting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-1);
+    color: var(--color-accent);
+    font-weight: var(--weight-semibold);
   }
   .warn {
     flex: 1;

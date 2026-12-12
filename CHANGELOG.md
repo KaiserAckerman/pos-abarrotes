@@ -4,6 +4,8 @@ Notas de cada versión en español sencillo.
 
 ## 0.5.0 (sin publicar)
 
+- WhatsApp: el aviso de arriba se puede **ocultar** con el botón "Ocultar aviso" para que WhatsApp tenga más espacio. "Mostrar aviso" lo regresa. El programa se acuerda de la elección.
+- Escanear: opción **Credencial (frente y vuelta)** para la INE y otras credenciales. Se escanea el frente en la mitad de arriba del vidrio y luego la vuelta en la mitad de abajo, y las dos caras quedan en la misma hoja, como en una copia. Si la vuelta quedó encima del frente o no se ve, el programa avisa y deja volver a escanearla.
 - **Cobro con tarjeta (Mercado Pago).** En Vender hay un botón **Tarjeta**: manda el total a la terminal, el cliente paga ahí y la venta se cierra sola cuando sale aprobado. Si la tarjeta se rechaza o el cliente se arrepiente, se puede cancelar desde el programa y la venta sigue abierta. Sin internet, se cobra directo en la terminal y se marca como **Tarjeta (manual)**.
 - Configuración, **Mercado Pago**: cada computadora pone su propia credencial de Mercado Pago y elige su terminal. También se puede probar sin terminal.
 - Caja, corte y Reportes muestran aparte lo que se cobró con tarjeta (no entra en el efectivo que debe haber en la caja). En "Ventas de hoy" se ve con qué tarjeta se pagó.

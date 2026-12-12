@@ -9,6 +9,17 @@
   import { whatsappHide, whatsappReload, whatsappShow } from "../api";
 
   let slot: HTMLDivElement;
+
+  /** El aviso de arriba se puede ocultar para que WhatsApp tenga más
+   * espacio. Se recuerda en esta computadora. */
+  const HINT_KEY = "pos.whatsappHintHidden";
+  let hintHidden = $state(localStorage.getItem(HINT_KEY) === "1");
+
+  function toggleHint() {
+    hintHidden = !hintHidden;
+    localStorage.setItem(HINT_KEY, hintHidden ? "1" : "0");
+    // El recuadro cambia de tamaño y el ResizeObserver acomoda WhatsApp.
+  }
   let error = $state<string | null>(null);
   let loading = $state(true);
   let frame = 0;
@@ -61,15 +72,34 @@
 </script>
 
 <section class="whatsapp">
-  <header>
-    <p class="hint">
-      Lo que descargues aquí (documentos o fotos) aparece en <strong>Impresiones</strong>, listo para imprimir.
-    </p>
-    <button class="btn" onclick={reload}>
-      <Icon name="arrows-clockwise" />
-      Volver a cargar WhatsApp
-    </button>
-  </header>
+  {#if hintHidden}
+    <header class="slim">
+      <button class="btn small" onclick={toggleHint} aria-expanded="false">
+        <Icon name="caret-down" />
+        Mostrar aviso
+      </button>
+      <button class="btn small" onclick={reload}>
+        <Icon name="arrows-clockwise" />
+        Volver a cargar WhatsApp
+      </button>
+    </header>
+  {:else}
+    <header>
+      <p class="hint">
+        Lo que descargues aquí (documentos o fotos) aparece en <strong>Impresiones</strong>, listo para imprimir.
+      </p>
+      <div class="actions">
+        <button class="btn" onclick={reload}>
+          <Icon name="arrows-clockwise" />
+          Volver a cargar WhatsApp
+        </button>
+        <button class="btn" onclick={toggleHint} aria-expanded="true">
+          <Icon name="caret-up" />
+          Ocultar aviso
+        </button>
+      </div>
+    </header>
+  {/if}
 
   {#if error}
     <div class="infobar" role="alert">
@@ -100,9 +130,25 @@
     justify-content: space-between;
     gap: var(--space-3);
   }
+  .actions {
+    display: flex;
+    gap: var(--space-2);
+  }
+  header.slim {
+    justify-content: flex-end;
+    gap: var(--space-2);
+  }
+  .small {
+    min-height: 40px;
+    padding: 0 var(--space-3);
+    font-size: var(--text-label);
+  }
   .hint {
     margin: 0;
     color: var(--color-muted-foreground);
+  }
+  .whatsapp:has(header.slim) {
+    gap: var(--space-2);
   }
   header .btn :global(.icon) {
     color: var(--color-accent);

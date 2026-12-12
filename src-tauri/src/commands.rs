@@ -841,12 +841,15 @@ pub fn scan_pages(db: State<'_, Db>) -> AppResult<Vec<scanner::ScannedPage>> {
 }
 
 /// "Escanear hoja": escanea una hoja más y regresa todas las del escaneo.
+/// Con `onto` (credencial de dos lados, D51) escanea la vuelta y la junta
+/// con esa hoja, que es el frente, en lugar de agregar otra.
 /// Tarda; corre en otro hilo para no trabar la ventana.
 #[tauri::command]
 pub async fn scan_page(
     db: State<'_, Db>,
     color: scanner::ScanColor,
     device: Option<String>,
+    onto: Option<String>,
 ) -> AppResult<Vec<scanner::ScannedPage>> {
     use std::sync::atomic::Ordering;
     let dir = scan_dir(&db)?;
@@ -857,10 +860,20 @@ pub async fn scan_page(
         return Err(AppError::User("Ya se está escaneando una hoja. Espera a que termine.".into()));
     }
     let result = async {
-        let out = scanner::next_page_path(&dir)?;
-        tauri::async_runtime::spawn_blocking(move || scanner::scan_page(&out, color, device.as_deref()))
-            .await
-            .map_err(|e| AppError::User(format!("No se pudo escanear: {e}")))??;
+        let front = onto.as_deref().map(|id| scanner::page_path(&dir, id)).transpose()?;
+        let out = match &front {
+            Some(_) => dir.join(scanner::BACK_FILE),
+            None => scanner::next_page_path(&dir)?,
+        };
+        tauri::async_runtime::spawn_blocking(move || {
+            scanner::scan_page(&out, color, device.as_deref())?;
+            let Some(front) = front else { return Ok(()) };
+            let joined = scanner::overlay_page(&front, &out);
+            let _ = std::fs::remove_file(&out);
+            joined
+        })
+        .await
+        .map_err(|e| AppError::User(format!("No se pudo escanear: {e}")))??;
         scanner::pages(&dir)
     }
     .await;
