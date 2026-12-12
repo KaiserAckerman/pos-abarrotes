@@ -151,7 +151,78 @@
     }
   }
 
-  /** Gira o recorta y vuelve a cargar su imagen. */
+  // --- Girar al instante ---
+  // La hoja se ve girada en cuanto se toca el botón; el archivo se gira
+  // después, sin que haya que esperar. Si se toca varias veces seguidas, los
+  // giros se juntan en uno solo.
+
+  /** Cuartos de vuelta que se ven pero que el archivo todavía no tiene. */
+  let shownTurns = $state<Record<string, number>>({});
+  /** Giros que todavía no se mandan a guardar. */
+  const queuedTurns: Record<string, number> = {};
+  /** Hojas cuyo giro se está guardando. */
+  let rotating = $state<string[]>([]);
+  let pendingRotation = $derived(rotating.length > 0 || Object.values(shownTurns).some((t) => t % 4 !== 0));
+
+  function rotate(id: string, turns: number) {
+    error = null;
+    shownTurns = { ...shownTurns, [id]: ((shownTurns[id] ?? 0) + turns) % 4 };
+    queuedTurns[id] = ((queuedTurns[id] ?? 0) + turns) % 4;
+    if (!rotating.includes(id)) saveRotation(id);
+  }
+
+  /** Imagen nueva ya decodificada, para cambiarla sin parpadeo. */
+  async function loadUrl(id: string): Promise<string> {
+    const bytes = await scanPageBytes(id);
+    const url = URL.createObjectURL(new Blob([bytes], { type: "image/jpeg" }));
+    try {
+      const img = new Image();
+      img.src = url;
+      await img.decode();
+    } catch {
+      // Se ve igual cuando cargue.
+    }
+    return url;
+  }
+
+  async function saveRotation(id: string) {
+    rotating = [...rotating, id];
+    try {
+      while ((queuedTurns[id] ?? 0) % 4 !== 0) {
+        const turns = queuedTurns[id];
+        queuedTurns[id] = 0;
+        const list = await scanEdit(id, turns, null);
+        const url = await loadUrl(id);
+        if (urls[id]) URL.revokeObjectURL(urls[id]);
+        urls = { ...urls, [id]: url };
+        shownTurns = { ...shownTurns, [id]: (((shownTurns[id] ?? 0) - turns) % 4 + 4) % 4 };
+        pages = list;
+      }
+    } catch (e) {
+      error = String(e);
+      queuedTurns[id] = 0;
+      shownTurns = { ...shownTurns, [id]: 0 };
+    } finally {
+      rotating = rotating.filter((r) => r !== id);
+    }
+  }
+
+  /** Giro que se ve (CSS); en cuarto de vuelta se achica para que quepa. */
+  function turnStyle(id: string, scale: number): string | undefined {
+    const t = shownTurns[id] ?? 0;
+    if (t === 0) return undefined;
+    return `rotate(${t * 90}deg)${t % 2 === 1 ? ` scale(${scale})` : ""}`;
+  }
+
+  // Tamaño de la hoja en grande y del espacio que tiene, para el giro.
+  let areaW = $state(0);
+  let areaH = $state(0);
+  let bodyRect = $state<DOMRectReadOnly | undefined>();
+  let bigScale = $derived(
+    areaW > 0 && areaH > 0 && bodyRect ? Math.min(bodyRect.width / areaH, bodyRect.height / areaW) : 1,
+  );
+
+  /** Recorta y vuelve a cargar su imagen. */
   async function edit(id: string, turns: number, area: ScanCrop | null) {
     error = null;
     busy = true;
@@ -296,7 +367,7 @@
         <figure class="page">
           <button class="shot" title="Ver en grande" aria-label="Ver la hoja {i + 1} en grande" onclick={() => openBig(p.id)}>
             {#if urls[p.id]}
-              <img src={urls[p.id]} alt="Hoja {i + 1}" />
+              <img src={urls[p.id]} alt="Hoja {i + 1}" style:transform={turnStyle(p.id, 210 / 272)} />
             {:else}
               <span class="label">Hoja {i + 1}</span>
             {/if}
@@ -304,18 +375,18 @@
           </button>
           <div class="caption">
             <span>Hoja {i + 1}</span>
-            <button class="btn small" disabled={scanning || saving || busy} onclick={() => remove(p.id)}>
+            <button class="btn small" disabled={scanning || saving || busy || pendingRotation} onclick={() => remove(p.id)}>
               <Icon name="trash" size={22} />
               Quitar
             </button>
           </div>
           {#if pages.length > 1}
             <div class="order">
-              <button class="btn small" disabled={i === 0 || scanning || saving || busy} onclick={() => move(p.id, -1)}>
+              <button class="btn small" disabled={i === 0 || scanning || saving || busy || pendingRotation} onclick={() => move(p.id, -1)}>
                 <Icon name="arrow-left" size={22} />
                 Antes
               </button>
-              <button class="btn small" disabled={i === pages.length - 1 || scanning || saving || busy} onclick={() => move(p.id, 1)}>
+              <button class="btn small" disabled={i === pages.length - 1 || scanning || saving || busy || pendingRotation} onclick={() => move(p.id, 1)}>
                 Después
                 <Icon name="arrow-right" size={22} />
               </button>
@@ -350,7 +421,7 @@
           <Icon name="x" />
           Cancelar
         </button>
-        <button class="btn btn-primary" disabled={pages.length === 0 || scanning || saving} onclick={save}>
+        <button class="btn btn-primary" disabled={pages.length === 0 || scanning || saving || pendingRotation} onclick={save}>
           <Icon name="floppy-disk" />
           {saving ? "Guardando…" : pages.length === 0 ? "Guardar PDF" : `Guardar PDF (${sheetsText(pages.length)})`}
         </button>
@@ -375,9 +446,12 @@
           </button>
         </div>
       </div>
-      <div class="big-body">
+      <div class="big-body" bind:contentRect={bodyRect}>
         <div
           class="crop-area"
+          bind:offsetWidth={areaW}
+          bind:offsetHeight={areaH}
+          style:transform={turnStyle(big, bigScale)}
           class:cropping
           onpointerdown={cropStart}
           onpointermove={cropMove}
@@ -417,15 +491,15 @@
             Recortar
           </button>
         {:else}
-          <button class="btn" disabled={busy} onclick={() => big && edit(big, 3, null)}>
+          <button class="btn" disabled={busy} onclick={() => big && rotate(big, 3)}>
             <Icon name="arrow-counter-clockwise" />
             Girar a la izquierda
           </button>
-          <button class="btn" disabled={busy} onclick={() => big && edit(big, 1, null)}>
+          <button class="btn" disabled={busy} onclick={() => big && rotate(big, 1)}>
             <Icon name="arrow-clockwise" />
             Girar a la derecha
           </button>
-          <button class="btn" disabled={busy} onclick={() => ((cropping = true), (crop = null))}>
+          <button class="btn" disabled={busy || pendingRotation} onclick={() => ((cropping = true), (crop = null))}>
             <Icon name="crop" />
             Recortar
           </button>

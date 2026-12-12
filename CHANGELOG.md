@@ -4,6 +4,8 @@ Notas de cada versión en español sencillo.
 
 ## 0.5.0 (sin publicar)
 
+- Escanear: al ver una hoja en grande, "Girar a la izquierda" y "Girar a la derecha" giran la hoja al instante (antes tardaba unos segundos).
+- Impresiones, Caja, Reportes y Configuración son un poco más anchas, y el botón "Regresar a Por imprimir" cabe en una sola línea.
 - Escanear: arreglado el error 80000019. El programa daba la hoja por fallada antes de que el escáner terminara, y entonces el escáner se quedaba ocupado.
 - Impresiones: los documentos de Word y Excel se preparan solos en cuanto llegan (dice "Preparando para imprimir…" y luego sale la miniatura de la primera hoja), así que al tocar "Imprimir" ya no hay que esperar.
 - Escanear: mientras escanea, una barra dice cuánto falta (calculado con lo que tardaron las hojas anteriores). Si la multifuncional no está lista para la siguiente hoja, el programa lo vuelve a intentar solo un par de veces.

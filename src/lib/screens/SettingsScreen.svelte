@@ -236,7 +236,7 @@
 
 <style>
   .settings {
-    max-width: 900px;
+    max-width: 1000px;
     max-height: 100%;
     overflow-y: auto;
     padding: var(--space-5);
