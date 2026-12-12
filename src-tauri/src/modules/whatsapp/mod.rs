@@ -178,6 +178,8 @@ pub fn ensure(app: &AppHandle, print_dir: PathBuf, user_agent: Option<String>) -
 /// Pone WhatsApp en el lugar que le toca en la pantalla (en píxeles de la
 /// interfaz, desde la esquina de arriba a la izquierda) y lo muestra.
 pub fn show(webview: &Webview, x: f64, y: f64, width: f64, height: f64) -> AppResult<()> {
+    let (dx, dy) = main_offset(webview);
+    let (x, y) = (x + dx, y + dy);
     let bounds = tauri::Rect {
         position: LogicalPosition::new(x.max(0.0), y.max(0.0)).into(),
         size: LogicalSize::new(width.max(1.0), height.max(1.0)).into(),
@@ -186,6 +188,26 @@ pub fn show(webview: &Webview, x: f64, y: f64, width: f64, height: f64) -> AppRe
         .set_bounds(bounds)
         .and_then(|_| webview.show())
         .map_err(|e| ui_error("No se pudo mostrar WhatsApp", e))
+}
+
+/// Dónde empieza la interfaz del programa dentro de la ventana, en las
+/// mismas medidas que usa `set_bounds`. En Mac la ventana cuenta desde
+/// arriba de la barra del título, así que WhatsApp salía corrido hacia
+/// arriba más o menos lo que mide esa barra (D53). La interfaz está en ese
+/// mismo lugar, así que se suma lo que ella esté corrida. En Windows la
+/// interfaz empieza en 0, 0.
+#[cfg(target_os = "macos")]
+fn main_offset(webview: &Webview) -> (f64, f64) {
+    let main = webview.window().get_webview("main");
+    let Some(bounds) = main.and_then(|m| m.bounds().ok()) else { return (0.0, 0.0) };
+    let scale = webview.window().scale_factor().unwrap_or(1.0);
+    let pos = bounds.position.to_logical::<f64>(scale);
+    (pos.x, pos.y)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn main_offset(_webview: &Webview) -> (f64, f64) {
+    (0.0, 0.0)
 }
 
 /// Esconde WhatsApp (al cambiar de pestaña). Sigue cargado.
