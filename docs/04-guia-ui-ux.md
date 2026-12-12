@@ -28,7 +28,7 @@
 
 ## Textos
 
-- Español de México, frases cortas, tuteando o con "usted" de forma consistente (por definir con los usuarios).
+- Español de México, frases cortas y **de tú** en todo el programa ("Toca", "Escribe", "Revisa"; D52).
 - **Sin jerga técnica.** "Este producto no está registrado. ¿Quieres agregarlo?" y no "Error: SKU not found".
 - Los botones dicen lo que hacen: "Cobrar $85.00", no "Aceptar".
 - Los errores dicen qué pasó y qué hacer: "No hay internet. Puedes cobrar con tarjeta directamente en la terminal y marcarlo aquí como 'Tarjeta (manual)'".
@@ -89,7 +89,7 @@ Mientras el diálogo está abierto, el lector no agrega productos y el teclado d
 
 ## Acceso
 
-- El programa abre directo en la pantalla **Vender**. No hay selección de usuario ni PIN.
+- El programa abre directo en la pantalla **Vender**. No hay selección de usuario ni PIN, tampoco para Configuración (D15, D52).
 - No hay roles: todos pueden usar todas las pantallas.
 - Las acciones delicadas (cancelar una venta cerrada, cambiar precios, ajustar inventario, restaurar un respaldo, corte de caja) se protegen con **confirmación**, no con permisos. Restaurar respaldo pide confirmar dos veces.
 

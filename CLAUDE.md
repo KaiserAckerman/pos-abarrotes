@@ -21,6 +21,7 @@ Guía para Claude Code (y para cualquier persona) que trabaje en este repositori
 | `docs/05-integraciones.md` | Lector, impresión, escáner, WhatsApp Web, Mercado Pago, respaldos |
 | `docs/06-despliegue-y-soporte.md` | Releases, actualizador, soporte remoto, carga inicial |
 | `docs/07-decisiones-y-pendientes.md` | Bitácora de decisiones (D1, D2…), ideas reservadas, preguntas abiertas |
+| `docs/que-hace-el-programa.md` | Recorrido por cada pestaña con capturas (para quien quiera conocer el programa) |
 | `docs/puesta-en-marcha.md` | Lista para instalar el programa en la tienda (etapa 1.9) |
 | `docs/mercado-pago.md` | Cómo conectar y probar la terminal Point de Mercado Pago (D50) |
 | `docs/catalogo-de-prueba.md` | Productos de prueba (códigos y precios inventados) para probar sin catálogo real |

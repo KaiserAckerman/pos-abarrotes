@@ -44,7 +44,7 @@ Con el dueño frente a la PC, que lo haga él (tú solo miras y anotas dónde du
 - [ ] Escanear un código que no está registrado y darlo de alta.
 - [ ] Ver "Ventas de hoy" y cancelar una venta cobrada (con motivo).
 - [ ] Hacer el corte de caja al final.
-- [ ] Anotar lo que costó trabajo y las preguntas abiertas (tú o usted, cómo hace hoy el corte) en `07-decisiones-y-pendientes.md`.
+- [ ] Anotar lo que costó trabajo y las preguntas abiertas (por ejemplo, cómo hace hoy el corte) en `07-decisiones-y-pendientes.md`.
 
 Después de la prueba: cancelar las ventas de práctica que no sean reales **antes** del corte (después del corte ya no se pueden cancelar, D27).
 
