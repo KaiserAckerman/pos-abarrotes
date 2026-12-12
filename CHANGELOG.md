@@ -2,7 +2,9 @@
 
 Notas de cada versión en español sencillo.
 
-## 0.5.0 (sin publicar)
+## 1.0.0 (2026-12-12)
+
+Primera versión completa: vender y cobrar, productos e inventario, corte de caja, impresiones y escáner, reportes, respaldos y actualizaciones. Lo nuevo desde la 0.4.0:
 
 - WhatsApp: el aviso de arriba se puede **ocultar** con el botón "Ocultar aviso" para que WhatsApp tenga más espacio. "Mostrar aviso" lo regresa. El programa se acuerda de la elección.
 - Escanear: opción **Credencial (frente y vuelta)** para la INE y otras credenciales. Se escanea el frente en la mitad de arriba del vidrio y luego la vuelta en la mitad de abajo, y las dos caras quedan en la misma hoja, como en una copia. Si la vuelta quedó encima del frente o no se ve, el programa avisa y deja volver a escanearla.

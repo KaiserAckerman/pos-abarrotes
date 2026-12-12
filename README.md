@@ -4,7 +4,28 @@ Punto de venta de escritorio para una tienda pequeña de abarrotes, papelería e
 
 ![Pantalla de venta](docs/img/pantalla-vender.png)
 
-> **Estado:** versión 0.1.0, casi lista para la tienda. Ya se puede vender y cobrar en efectivo, dar de alta productos (también desde Excel), llevar el inventario, hacer el corte de caja, y tiene respaldos y actualizaciones automáticas. Para probar sin catálogo real hay [productos de prueba](docs/catalogo-de-prueba.md) que se cargan desde Configuración. El avance etapa por etapa está en [docs/ESTADO.md](docs/ESTADO.md).
+> **Versión 1.0.0.** Ya hace todo lo de una tienda de una sola caja: vender y cobrar, productos e inventario, corte de caja, impresiones que llegan por WhatsApp, escáner, reportes, respaldos y actualizaciones automáticas. El avance etapa por etapa está en [docs/ESTADO.md](docs/ESTADO.md).
+
+## Qué hace
+
+| | |
+|---|---|
+| **Vender** | Escanear con el lector o escribir el nombre, botones grandes de `−` y `+`, productos por kilo ("¿Cuánto pesó?"), botones para lo que no tiene código, y la venta se recupera si se va la luz. |
+| **Cobrar** | Efectivo con teclado numérico y el cambio en grande. Tarjeta con la terminal Point de Mercado Pago (opcional) o marcada a mano. "Ventas de hoy" para ver o cancelar una venta. |
+| **Productos e inventario** | Alta y edición, cambio de precio con confirmación, "Llegó mercancía", "Corregir existencia", "Se están acabando" y **Cargar desde Excel** para todo el catálogo de una vez. |
+| **Caja** | Cuánto debe haber, corte de caja una vez al día (cuadró, sobró o faltó), fondo y meter o sacar dinero opcionales. |
+| **Impresiones y WhatsApp** | WhatsApp Web dentro del programa; lo que se descarga llega a "Por imprimir" con su miniatura y de qué chat vino. Fotos, PDF, Word y Excel; varias fotos por hoja, a color o en blanco y negro, e impresión directa a la impresora elegida. |
+| **Escáner** | Hojas sueltas a un PDF (girar, recortar y ordenar) y **credencial de frente y vuelta en una sola hoja** (INE). |
+| **Reportes** | Ventas por periodo con gráficas, lo que más se vende, ganancia aproximada, cortes de cualquier fecha y "Descargar en Excel". |
+| **Respaldos y actualizaciones** | Respaldo diario con copia a Google Drive y "Restaurar". Las versiones nuevas se instalan solas al abrir, nunca a media venta. |
+
+| Cobro en efectivo | Impresiones |
+|---|---|
+| ![Cambio](docs/img/cambio.png) | ![Impresiones](docs/img/impresiones.png) |
+| **Caja** | **Reportes** |
+| ![Caja](docs/img/caja.png) | ![Reportes](docs/img/reportes.png) |
+
+El recorrido completo, pestaña por pestaña y con más capturas, está en **[docs/que-hace-el-programa.md](docs/que-hace-el-programa.md)**. Para probarlo sin catálogo real hay [productos de prueba](docs/catalogo-de-prueba.md) y un **modo de prueba** con un mes de ventas inventadas, los dos en Configuración (las capturas salen de ahí: ningún dato es de una tienda real).
 
 ## Descargar el programa
 
@@ -158,6 +179,7 @@ Se sube una etiqueta `vX.Y.Z` y GitHub compila, firma y publica el instalador so
 |---|---|
 | Base de datos | `%APPDATA%\mx.posabarrotes.desktop\pos.db` |
 | Respaldos automáticos | `%APPDATA%\mx.posabarrotes.desktop\backups\` |
+| Archivos para imprimir (WhatsApp y escáner) | `%APPDATA%\mx.posabarrotes.desktop\impresiones\` |
 | Registro de errores | `%LOCALAPPDATA%\mx.posabarrotes.desktop\logs\` |
 
 Para abrir esas carpetas, pega la ruta en la barra de direcciones del Explorador de archivos. En la pantalla **Configuración** del programa también se ve la ruta exacta de la base de datos.
@@ -184,8 +206,8 @@ pos-abarrotes/
 ├─ src/                  Interfaz (Svelte)
 │  ├─ App.svelte         Pestañas y cambio de pantalla
 │  └─ lib/
-│     ├─ screens/        Pantallas: Vender, Configuración…
-│     ├─ components/     Piezas reutilizables (íconos…)
+│     ├─ screens/        Pantallas: Vender, Productos, Caja, Impresiones, WhatsApp, Reportes, Configuración
+│     ├─ components/     Diálogos y piezas reutilizables (cobro, escáner, acomodar e imprimir…)
 │     ├─ api/            Funciones para hablar con Rust
 │     └─ utils/          Formato de dinero, etc.
 └─ src-tauri/            Programa de escritorio (Rust)
@@ -193,7 +215,7 @@ pos-abarrotes/
    │  ├─ lib.rs          Arranque: registro de errores, base de datos, comandos
    │  ├─ commands.rs     Lo que la interfaz le puede pedir a Rust
    │  ├─ db/             Conexión a SQLite, migraciones y respaldos
-   │  └─ modules/        Lógica de negocio (inventario, configuración…)
+   │  └─ modules/        Lógica de negocio (ventas, inventario, respaldos, impresiones, escáner, reportes, Mercado Pago…)
    ├─ migrations/        Archivos SQL que crean y actualizan la base de datos
    ├─ capabilities/      Permisos de cada ventana
    └─ tauri.conf.json    Configuración del programa (nombre, ventana, instalador)
