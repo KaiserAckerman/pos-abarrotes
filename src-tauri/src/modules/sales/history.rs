@@ -33,6 +33,8 @@ pub struct SaleSummary {
     pub item_count_milli: i64,
     /// ISO 8601 UTC.
     pub completed_at: Option<String>,
+    /// `cash` | `card_mp` | `card_manual` (el primer pago de la venta).
+    pub method: Option<String>,
 }
 
 #[derive(Debug, Serialize, Clone, PartialEq)]
@@ -58,9 +60,28 @@ pub struct SaleDetail {
     pub cancel_reason: Option<String>,
     pub cash_received_cents: Option<i64>,
     pub change_cents: Option<i64>,
+    /// `cash` | `card_mp` | `card_manual` (el primer pago de la venta).
+    pub method: Option<String>,
+    /// Tarjeta con la que se pagó en la terminal (marca, tipo y terminación)
+    /// y número de operación de Mercado Pago, si se pagó así (D50).
+    pub card: Option<CardInfo>,
     /// Si es de la caja abierta: solo esas se pueden cancelar.
     pub in_open_session: bool,
     pub items: Vec<SaleItemView>,
+}
+
+/// Datos del pago con la terminal.
+#[derive(Debug, Serialize, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CardInfo {
+    /// `visa`, `master`, `amex`… como lo manda Mercado Pago.
+    pub brand: Option<String>,
+    /// `credit_card` | `debit_card` | …
+    pub kind: Option<String>,
+    pub last_digits: Option<String>,
+    /// Número de la operación en Mercado Pago (para buscarla en su app).
+    pub payment_id: Option<String>,
+    pub order_id: Option<String>,
 }
 
 fn user(msg: impl Into<String>) -> AppError {
@@ -75,7 +96,8 @@ pub fn today(conn: &Connection) -> AppResult<Vec<SaleSummary>> {
     let mut stmt = conn.prepare(
         "SELECT s.id, s.folio, s.status, s.total_cents,
                 (SELECT COALESCE(SUM(qty_milli), 0) FROM sale_items WHERE sale_id = s.id),
-                s.completed_at
+                s.completed_at,
+                (SELECT method FROM payments WHERE sale_id = s.id ORDER BY id LIMIT 1)
          FROM sales s
          WHERE s.cash_session_id = ?1 AND s.status IN ('completed', 'cancelled')
          ORDER BY s.id DESC",
@@ -88,6 +110,7 @@ pub fn today(conn: &Connection) -> AppResult<Vec<SaleSummary>> {
             total_cents: r.get(3)?,
             item_count_milli: r.get(4)?,
             completed_at: r.get(5)?,
+            method: r.get(6)?,
         })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -101,7 +124,8 @@ pub fn detail(conn: &Connection, sale_id: i64) -> AppResult<SaleDetail> {
             "SELECT s.id, s.folio, s.status, s.total_cents, s.completed_at, s.cancelled_at, s.cancel_reason,
                     s.cash_session_id,
                     (SELECT cash_received_cents FROM payments WHERE sale_id = s.id AND method = 'cash' LIMIT 1),
-                    (SELECT change_cents FROM payments WHERE sale_id = s.id AND method = 'cash' LIMIT 1)
+                    (SELECT change_cents FROM payments WHERE sale_id = s.id AND method = 'cash' LIMIT 1),
+                    (SELECT method FROM payments WHERE sale_id = s.id ORDER BY id LIMIT 1)
              FROM sales s WHERE s.id = ?1 AND s.status IN ('completed', 'cancelled')",
             [sale_id],
             |r| {
@@ -116,6 +140,8 @@ pub fn detail(conn: &Connection, sale_id: i64) -> AppResult<SaleDetail> {
                     cancel_reason: r.get(6)?,
                     cash_received_cents: r.get(8)?,
                     change_cents: r.get(9)?,
+                    method: r.get(10)?,
+                    card: None,
                     in_open_session: Some(session) == open_id,
                     items: Vec::new(),
                 })
@@ -123,6 +149,22 @@ pub fn detail(conn: &Connection, sale_id: i64) -> AppResult<SaleDetail> {
         )
         .optional()?;
     let mut sale = head.ok_or_else(|| user("No se encontró esa venta."))?;
+    sale.card = conn
+        .query_row(
+            "SELECT card_brand, card_type, card_last_digits, payment_id, mp_order_id
+             FROM mp_orders WHERE sale_id = ?1 ORDER BY id DESC LIMIT 1",
+            [sale_id],
+            |r| {
+                Ok(CardInfo {
+                    brand: r.get(0)?,
+                    kind: r.get(1)?,
+                    last_digits: r.get(2)?,
+                    payment_id: r.get(3)?,
+                    order_id: r.get(4)?,
+                })
+            },
+        )
+        .optional()?;
     let mut stmt = conn.prepare(
         "SELECT i.name_snapshot, COALESCE(p.unit, 'piece'), i.unit_price_cents, i.qty_milli, i.line_total_cents
          FROM sale_items i LEFT JOIN products p ON p.id = i.product_id

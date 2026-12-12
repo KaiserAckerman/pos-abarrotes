@@ -22,6 +22,7 @@ Guía para Claude Code (y para cualquier persona) que trabaje en este repositori
 | `docs/06-despliegue-y-soporte.md` | Releases, actualizador, soporte remoto, carga inicial |
 | `docs/07-decisiones-y-pendientes.md` | Bitácora de decisiones (D1, D2…), ideas reservadas, preguntas abiertas |
 | `docs/puesta-en-marcha.md` | Lista para instalar el programa en la tienda (etapa 1.9) |
+| `docs/mercado-pago.md` | Cómo conectar y probar la terminal Point de Mercado Pago (D50) |
 | `docs/catalogo-de-prueba.md` | Productos de prueba (códigos y precios inventados) para probar sin catálogo real |
 | `design-system/pos-abarrotes/` | `MASTER.md` y `tokens.css` del estilo Fluent 2 |
 

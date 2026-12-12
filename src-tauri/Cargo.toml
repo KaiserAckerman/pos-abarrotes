@@ -39,6 +39,13 @@ tauri-plugin-opener = "2"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # "Descargar en Excel" de Reportes (D45): escribe .xlsx sin necesitar Excel.
 rust_xlsxwriter = { version = "0.105", default-features = false }
+# Mercado Pago Point (D50): llamadas HTTPS a la API de Orders desde Rust. Es
+# la misma versión y el mismo TLS (rustls con ring) que ya usa el
+# actualizador, así que no se agrega otra biblioteca de red ni de cifrado.
+reqwest = { version = "0.13", default-features = false, features = ["json", "rustls-no-provider", "system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+# Referencia única de cada cobro (también es la llave de idempotencia).
+uuid = { version = "1", features = ["v4"] }
 # Escáner (D46): la app Escáner de Windows entrega PNG o BMP en algunos
 # escáneres; se pasan a JPEG para armar el PDF.
 image = { version = "0.25", default-features = false, features = ["png", "bmp", "jpeg"] }
@@ -59,6 +66,7 @@ windows = { version = "0.62", features = [
   "Win32_Graphics_Gdi",
   "Win32_Graphics_Printing",
   "Win32_Security",
+  "Win32_Security_Credentials",
   "Win32_System_WinRT",
 ] }
 webview2-com = "0.39"

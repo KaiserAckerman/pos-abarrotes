@@ -5,11 +5,14 @@
   import { onMount, tick } from "svelte";
   import Icon from "../components/Icon.svelte";
   import CashDialog from "../components/CashDialog.svelte";
+  import CardDialog from "../components/CardDialog.svelte";
   import TodaySales from "../components/TodaySales.svelte";
   import WeightDialog from "../components/WeightDialog.svelte";
   import {
     getCurrentSale,
     getQuickProducts,
+    mpConfig,
+    saleCardCheck,
     saleCancel,
     saleAddBarcode,
     saleAddProduct,
@@ -17,6 +20,7 @@
     saleRemoveLine,
     saleUndoRemove,
     searchProducts,
+    type CardCharge,
     type CashResult,
     type Product,
     type ProductDetail,
@@ -64,12 +68,17 @@
   let removedName = $state<string | null>(null);
   /** Diálogos: cobro en efectivo y confirmar cancelación. */
   let paying = $state(false);
+  /** Cobro con tarjeta (fase 3): diálogo abierto, terminal conectada y un cobro a retomar. */
+  let payingCard = $state(false);
+  let cardEnabled = $state(false);
+  let hasTerminal = $state(false);
+  let cardResume = $state<CardCharge | null>(null);
   let confirmingCancel = $state(false);
   /** "Ventas de hoy" abierto (etapa 1.4): el escaneo no agrega nada mientras. */
   let showingSales = $state(false);
   /** Renglón de un producto por kilo al que se le está poniendo el peso (1.9). */
   let weighing = $state<SaleLine | null>(null);
-  let dialogOpen = $derived(paying || confirmingCancel || showingSales || weighing !== null);
+  let dialogOpen = $derived(paying || payingCard || confirmingCancel || showingSales || weighing !== null);
   /** Última venta terminada (su cambio se queda a la vista hasta la siguiente). */
   let lastReceipt = $state<Receipt | null>(null);
   /** Aviso grande de "Venta terminada" durante un momento. */
@@ -211,9 +220,18 @@
     paying = true;
   }
 
+  function openCard() {
+    clearInput();
+    notice = null;
+    cardResume = null;
+    payingCard = true;
+  }
+
   function closeDialogs() {
     clearInput();
     paying = false;
+    payingCard = false;
+    cardResume = null;
     confirmingCancel = false;
     weighing = null;
     keepFocus();
@@ -269,6 +287,22 @@
     await run(getCurrentSale);
     try {
       quick = await getQuickProducts();
+    } catch (e) {
+      notice = String(e);
+    }
+    // Mercado Pago (D50): si el programa se cerró con un cobro en la
+    // terminal, se retoma aquí (la venta no se puede cambiar mientras).
+    try {
+      const mp = await mpConfig();
+      cardEnabled = mp.enabled;
+      hasTerminal = mp.terminalId !== null && mp.hasToken;
+      const pending = await saleCardCheck();
+      if (pending.state === "approved" && pending.receipt && pending.sale) {
+        await paid({ receipt: pending.receipt, sale: pending.sale });
+      } else if (pending.state === "waiting") {
+        cardResume = pending;
+        payingCard = true;
+      }
     } catch (e) {
       notice = String(e);
     }
@@ -416,7 +450,13 @@
       <Icon name="receipt" />
       Ventas de hoy
     </button>
-    {#if sale.lines.length === 0 && lastReceipt}
+    {#if sale.lines.length === 0 && lastReceipt && lastReceipt.method !== "cash"}
+      <span class="label">Venta anterior</span>
+      <span class="total last-change">{formatCents(lastReceipt.totalCents)}</span>
+      <span class="label">
+        Venta {lastReceipt.folio}: pagada con tarjeta{lastReceipt.method === "card_manual" ? " (manual)" : ""}
+      </span>
+    {:else if sale.lines.length === 0 && lastReceipt}
       <span class="label">Cambio de la venta anterior</span>
       <span class="total last-change">{formatCents(lastReceipt.changeCents)}</span>
       <span class="label">
@@ -433,6 +473,12 @@
         <Icon name="money" />
         Efectivo
       </button>
+      {#if cardEnabled}
+        <button class="btn card-btn" disabled={sale.lines.length === 0} onclick={openCard}>
+          <Icon name="credit-card" />
+          Tarjeta
+        </button>
+      {/if}
       <button
         class="btn btn-danger cancel"
         disabled={sale.lines.length === 0}
@@ -452,6 +498,10 @@
 
 {#if paying}
   <CashDialog totalCents={sale.totalCents} onClose={closeDialogs} onPaid={paid} />
+{/if}
+
+{#if payingCard}
+  <CardDialog totalCents={sale.totalCents} {hasTerminal} resume={cardResume} onClose={closeDialogs} onPaid={paid} />
 {/if}
 
 <svelte:window
@@ -796,6 +846,9 @@
     margin-bottom: var(--space-2);
   }
   .pay .history :global(.icon) {
+    color: var(--color-accent);
+  }
+  .pay .card-btn :global(.icon) {
     color: var(--color-accent);
   }
   .pay-actions .cancel {

@@ -98,7 +98,7 @@
             </button>
           </dt>
           <dd>{formatCents(t.openingCashCents)}</dd>
-          <dt>Ventas en efectivo ({sales(t.saleCount)})</dt>
+          <dt>Ventas en efectivo{t.cardMpCents + t.cardManualCents === 0 ? ` (${sales(t.saleCount)})` : ""}</dt>
           <dd>{formatCents(t.cashSalesCents)}</dd>
           <dt>Dinero que se metió</dt>
           <dd>+ {formatCents(t.cashInCents)}</dd>
@@ -106,6 +106,14 @@
           <dd>− {formatCents(t.cashOutCents)}</dd>
           <dt class="expected">Debe haber en la caja</dt>
           <dd class="expected">{formatCents(t.expectedCashCents)}</dd>
+          {#if t.cardMpCents + t.cardManualCents > 0}
+            <dt class="card-sep">Con tarjeta (llega a Mercado Pago, no a la caja)</dt>
+            <dd class="card-sep">{formatCents(t.cardMpCents + t.cardManualCents)}</dd>
+            {#if t.cardManualCents > 0}
+              <dt class="label">De eso, Tarjeta (manual)</dt>
+              <dd class="label">{formatCents(t.cardManualCents)}</dd>
+            {/if}
+          {/if}
         </dl>
         <div class="side">
           <button class="btn btn-primary close" onclick={() => ((counting = true), (message = null))}>
@@ -367,5 +375,8 @@
   .btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+  }
+  .card-sep {
+    margin-top: var(--space-3);
   }
 </style>

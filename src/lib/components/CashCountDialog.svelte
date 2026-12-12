@@ -79,7 +79,7 @@
               <dt>Fondo de caja</dt>
               <dd>{formatCents(t.openingCashCents)}</dd>
             {/if}
-            <dt>Ventas en efectivo ({sales(t.saleCount)})</dt>
+            <dt>Ventas en efectivo{t.cardMpCents + t.cardManualCents === 0 ? ` (${sales(t.saleCount)})` : ""}</dt>
             <dd>{formatCents(t.cashSalesCents)}</dd>
             {#if t.cashInCents > 0}
               <dt>Dinero que se metió</dt>
@@ -91,6 +91,14 @@
             {/if}
             <dt class="expected">Debe haber en la caja</dt>
             <dd class="expected">{formatCents(t.expectedCashCents)}</dd>
+            {#if t.cardMpCents + t.cardManualCents > 0}
+              <dt class="card-sep">Con tarjeta (llega a Mercado Pago, no a la caja)</dt>
+              <dd class="card-sep">{formatCents(t.cardMpCents + t.cardManualCents)}</dd>
+              {#if t.cardManualCents > 0}
+                <dt class="label">De eso, Tarjeta (manual)</dt>
+                <dd class="label">{formatCents(t.cardManualCents)}</dd>
+              {/if}
+            {/if}
           </dl>
           {#if t.cancelledCount > 0}
             <p class="hint">
@@ -265,5 +273,8 @@
   .btn:disabled {
     opacity: 0.5;
     cursor: not-allowed;
+  }
+  .card-sep {
+    margin-top: var(--space-3);
   }
 </style>

@@ -68,6 +68,10 @@
             <dd class="num">{formatCents(c.totals.cashInCents)}</dd>
             <dt>Dinero que se sacó</dt>
             <dd class="num">{formatCents(c.totals.cashOutCents)}</dd>
+            {#if c.totals.cardMpCents + c.totals.cardManualCents > 0}
+              <dt>Con tarjeta (no entra a la caja)</dt>
+              <dd class="num">{formatCents(c.totals.cardMpCents + c.totals.cardManualCents)}</dd>
+            {/if}
             {#if c.totals.cancelledCount > 0}
               <dt>Ventas canceladas</dt>
               <dd class="num">{c.totals.cancelledCount}</dd>

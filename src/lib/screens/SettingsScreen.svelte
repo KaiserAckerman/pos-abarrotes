@@ -2,6 +2,7 @@
   import Icon from "../components/Icon.svelte";
   import BackupPanel from "../components/BackupPanel.svelte";
   import UpdatePanel from "../components/UpdatePanel.svelte";
+  import MercadoPagoPanel from "../components/MercadoPagoPanel.svelte";
   import { loadDemoCatalog, removeDemoCatalog, setTestMode, type AppStatus } from "../api";
   import { formatCents } from "../utils/money";
 
@@ -52,19 +53,6 @@
       testBusy = false;
     }
   }
-
-  const featureNames: Record<string, string> = {
-    printing: "Impresiones",
-    whatsapp: "WhatsApp Web",
-    mercadopago: "Mercado Pago",
-    reports: "Reportes",
-  };
-
-  /** Impresiones, WhatsApp (D36) y Reportes (D43) siempre están; Mercado Pago llega después. */
-  const alwaysOn = new Set(["printing", "whatsapp", "reports"]);
-  const comingIn: Record<string, string> = {
-    mercadopago: "Llega al final (fase 3)",
-  };
 </script>
 
 <section class="card settings">
@@ -110,6 +98,10 @@
         <dd>{formatCents(status.day.totalCents)}</dd>
         <dt class="label">Cobrado en efectivo</dt>
         <dd>{formatCents(status.day.cashCents)}</dd>
+        {#if status.day.cardCents > 0}
+          <dt class="label">Cobrado con tarjeta</dt>
+          <dd>{formatCents(status.day.cardCents)}</dd>
+        {/if}
         {#if status.day.cancelledCount > 0}
           <dt class="label">Ventas canceladas</dt>
           <dd>{status.day.cancelledCount} (no cuentan en el total)</dd>
@@ -219,16 +211,7 @@
       </div>
     {/if}
 
-    <h2>Módulos</h2>
-    <p class="hint">Impresiones, WhatsApp y Reportes siempre están. Este módulo llega más adelante:</p>
-    <ul class="features">
-      {#each Object.keys(status.features).filter((k) => !alwaysOn.has(k)) as key (key)}
-        <li>
-          <span>{featureNames[key] ?? key}</span>
-          <span class="label">{comingIn[key] ?? "Todavía no está listo"}</span>
-        </li>
-      {/each}
-    </ul>
+    <MercadoPagoPanel {onChange} />
   {:else}
     <p class="label">Cargando…</p>
   {/if}
@@ -308,21 +291,6 @@
   }
   .path {
     word-break: break-all;
-  }
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  li {
-    display: flex;
-    justify-content: space-between;
-    padding: var(--space-2) 0;
-    border-bottom: 1px solid var(--color-divider);
-  }
-  .features li {
-    align-items: center;
-    gap: var(--space-3);
   }
   .hint {
     margin: 0 0 var(--space-2);

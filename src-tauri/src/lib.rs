@@ -170,6 +170,19 @@ pub fn run() {
             commands::report_closings,
             commands::report_export,
             commands::test_mode_set,
+            commands::mp_config,
+            commands::mp_save_token,
+            commands::mp_forget,
+            commands::mp_terminals,
+            commands::mp_use_terminal,
+            commands::mp_terminal_standalone,
+            commands::mp_set_enabled,
+            commands::sale_card_start,
+            commands::sale_card_check,
+            commands::sale_card_cancel,
+            commands::sale_card_abandon,
+            commands::sale_card_simulate,
+            commands::sale_pay_card_manual,
         ])
         .run(tauri::generate_context!())
         .expect("no se pudo iniciar el programa");

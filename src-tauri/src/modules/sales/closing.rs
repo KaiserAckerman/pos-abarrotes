@@ -51,6 +51,11 @@ pub struct CashTotals {
     pub opening_cash_cents: i64,
     /// Efectivo cobrado en ventas (ya descontado el cambio).
     pub cash_sales_cents: i64,
+    /// Cobrado con la terminal conectada (D50). No entra al efectivo: llega a
+    /// la cuenta de Mercado Pago.
+    pub card_mp_cents: i64,
+    /// "Tarjeta (manual)": cobrado directo en la terminal, sin el programa.
+    pub card_manual_cents: i64,
     pub cash_in_cents: i64,
     pub cash_out_cents: i64,
     /// Lo que debería haber en la caja.
@@ -129,12 +134,15 @@ pub fn totals(conn: &Connection, session_id: i64) -> AppResult<CashTotals> {
         [session_id],
         |r| r.get(0),
     )?;
-    let cash_sales_cents: i64 = conn.query_row(
-        "SELECT COALESCE(SUM(p.amount_cents), 0) FROM payments p
+    let (cash_sales_cents, card_mp_cents, card_manual_cents): (i64, i64, i64) = conn.query_row(
+        "SELECT COALESCE(SUM(CASE WHEN p.method = 'cash' THEN p.amount_cents END), 0),
+                COALESCE(SUM(CASE WHEN p.method = 'card_mp' THEN p.amount_cents END), 0),
+                COALESCE(SUM(CASE WHEN p.method = 'card_manual' THEN p.amount_cents END), 0)
+         FROM payments p
          JOIN sales s ON s.id = p.sale_id
-         WHERE s.cash_session_id = ?1 AND s.status = 'completed' AND p.method = 'cash'",
+         WHERE s.cash_session_id = ?1 AND s.status = 'completed'",
         [session_id],
-        |r| r.get(0),
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
     )?;
     let (cash_in_cents, cash_out_cents): (i64, i64) = conn.query_row(
         "SELECT COALESCE(SUM(CASE WHEN kind = 'in' THEN amount_cents END), 0),
@@ -149,6 +157,8 @@ pub fn totals(conn: &Connection, session_id: i64) -> AppResult<CashTotals> {
         cancelled_count,
         opening_cash_cents,
         cash_sales_cents,
+        card_mp_cents,
+        card_manual_cents,
         cash_in_cents,
         cash_out_cents,
         expected_cash_cents: opening_cash_cents + cash_sales_cents + cash_in_cents - cash_out_cents,

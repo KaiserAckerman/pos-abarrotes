@@ -73,6 +73,19 @@
     "allow-report-products",
     "allow-report-closings",
     "allow-report-export",
-    "allow-test-mode-set"
+    "allow-test-mode-set",
+    "allow-mp-config",
+    "allow-mp-save-token",
+    "allow-mp-forget",
+    "allow-mp-terminals",
+    "allow-mp-use-terminal",
+    "allow-mp-terminal-standalone",
+    "allow-mp-set-enabled",
+    "allow-sale-card-start",
+    "allow-sale-card-check",
+    "allow-sale-card-cancel",
+    "allow-sale-card-abandon",
+    "allow-sale-card-simulate",
+    "allow-sale-pay-card-manual"
   ]
 }

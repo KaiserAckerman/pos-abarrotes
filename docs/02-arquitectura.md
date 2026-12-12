@@ -46,7 +46,7 @@ Aplicación de escritorio **offline-first** para Windows, hecha con **Tauri 2**:
 5. **Nada se borra físicamente** en ventas, pagos ni movimientos de inventario. Se usan estados (`cancelled`) y movimientos de ajuste.
 6. **Feature flags.** Cada módulo opcional (Mercado Pago, granel, fiado, tickets…) se activa en `settings`; Impresiones y WhatsApp siempre están (D36). Si está apagado, su pestaña no aparece y su código no corre.
 7. **Seguridad de webviews.** El webview de WhatsApp Web carga contenido remoto: **no** debe tener acceso a los comandos de Tauri. Las capabilities de Tauri 2 se asignan solo al navegador de la interfaz (`webviews: ["main"]`), no a la ventana, porque WhatsApp vive en la misma ventana (D36).
-8. **Secretos fuera de la base de datos.** El token de Mercado Pago se guarda en el Administrador de credenciales de Windows (crate `keyring`), no en SQLite ni en archivos de texto.
+8. **Secretos fuera de la base de datos.** El token de Mercado Pago se guarda en el Administrador de credenciales de Windows (crate `windows`, `CredWriteW`; D50), no en SQLite, así que no viaja en los respaldos.
 9. **Migraciones automáticas y no destructivas**, con un respaldo antes de aplicarlas.
 10. **Ligero:** evitar librerías grandes de UI. Componentes propios y sencillos, sin animaciones costosas.
 11. **Registro de errores:** log rotativo en la carpeta de datos (por ejemplo con `tracing` + `tracing-appender`) para revisarlo por soporte remoto.
@@ -97,7 +97,7 @@ pos-abarrotes/
 | `printing` | Carpeta de impresiones, lista de sus archivos, bytes para la vista previa e impresión (que se hacen en la interfaz con pdf.js, D37), lista de impresoras con su estado e impresión directa desde el navegador interno (`printers`, D46), y Word y Excel a PDF (`convert`, D47) y abrir los .zip de WhatsApp (hecho, D35 y D37). Pendiente: limpieza de archivos viejos y cobro |
 | `scanner` | Escanear a PDF desde la multifuncional, una hoja a la vez: sistema de escáneres de Windows (`winrt`, crate `windows`) con WIA por PowerShell de respaldo; la lista de escáneres; el PDF se arma en Rust (D42, D46) |
 | `whatsapp` | WhatsApp Web como pestaña (segundo navegador dentro de la ventana principal, sin permisos) y sus descargas a la carpeta de impresiones (hecho, D35 y D36) |
-| `mercadopago` | Crear órdenes en la terminal, consultar su estado, cancelar, reembolsar |
+| `mercadopago` | Credencial y terminal de cada PC, crear órdenes en la terminal, consultar su estado y cancelar (D50; reembolsar queda para después) |
 | `backup` | Respaldo diario, al cerrar caja, antes de migrar o cargar el catálogo y a mano; copia a la carpeta de Google Drive, retención y restaurar (D30) |
 | `updates` | Buscar versión nueva en GitHub Releases, respaldo antes de actualizar, descarga con firma revisada e instalador (D31) |
 | `reports` | Consultas agregadas para los reportes (solo lectura) y el mes de ventas inventadas del modo de prueba (`sample`, D43) |
