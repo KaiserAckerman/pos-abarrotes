@@ -2,6 +2,11 @@
 
 Notas de cada versión en español sencillo.
 
+## 1.0.1 (sin publicar)
+
+- WhatsApp: el aviso de arriba ahora se oculta con la flechita que sale a la derecha de las pestañas (solo en WhatsApp). Se quita todo ese renglón y WhatsApp usa el espacio; la misma flechita lo regresa. El programa se acuerda de la elección. Ya no está el botón "Ocultar aviso".
+- WhatsApp en Mac: ya no sale corrido hacia arriba encima del aviso ni cortado abajo.
+
 ## 1.0.0 (2026-12-12)
 
 Primera versión completa: vender y cobrar, productos e inventario, corte de caja, impresiones y escáner, reportes, respaldos y actualizaciones. Lo nuevo desde la 0.4.0:

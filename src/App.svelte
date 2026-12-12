@@ -12,6 +12,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { PRINT_FILE_ARRIVED } from "./lib/api";
   import UpdateOverlay from "./lib/components/UpdateOverlay.svelte";
+  import { toggleWhatsappBar, whatsappBar } from "./lib/whatsappBar.svelte";
   import { checkForUpdates, installUpdate, startAutomaticUpdates, updates } from "./lib/updates.svelte";
 
   type ScreenId = "sale" | "products" | "cash" | "printing" | "whatsapp" | "reports" | "settings";
@@ -197,6 +198,18 @@
         {/if}
       </button>
     {/each}
+    {#if current === "whatsapp"}
+      <!-- Oculta o muestra el renglón de arriba de WhatsApp sin quitarle espacio. -->
+      <button
+        class="tab bar-toggle"
+        title={whatsappBar.hidden ? "Mostrar el aviso de arriba" : "Ocultar el aviso de arriba"}
+        aria-label={whatsappBar.hidden ? "Mostrar el aviso de arriba" : "Ocultar el aviso de arriba"}
+        aria-expanded={!whatsappBar.hidden}
+        onclick={toggleWhatsappBar}
+      >
+        <Icon name={whatsappBar.hidden ? "caret-down" : "caret-up"} />
+      </button>
+    {/if}
   </nav>
 
   {#if status?.testMode}
@@ -354,6 +367,12 @@
   .tab.active {
     border-bottom-color: var(--color-accent);
     font-weight: var(--weight-semibold);
+  }
+  .bar-toggle {
+    justify-content: center;
+    width: var(--control-min-height);
+    margin-left: auto;
+    padding: 0;
   }
   .badge {
     padding: 2px var(--space-2);
