@@ -255,6 +255,82 @@ pub fn edit_page(path: &Path, turns: u8, crop: Option<Crop>) -> AppResult<()> {
     Ok(())
 }
 
+/// Archivo donde se escanea la vuelta de una credencial antes de juntarla
+/// con el frente (no es una hoja: `pages` no lo lista).
+pub const BACK_FILE: &str = "vuelta.jpg";
+
+/// "Credencial de dos lados" (D51): junta en una sola hoja el escaneo del
+/// frente (`base`, que se reemplaza) y el de la vuelta (`back`), como cuando
+/// se vuelve a meter la misma hoja a la copiadora: de cada punto se queda el
+/// más oscuro de los dos. Como la tapa del escáner es blanca, quedan las dos
+/// caras, cada una donde se puso en el vidrio.
+///
+/// Si en la vuelta no se ve nada, o quedó encima del frente, no se junta y
+/// se explica qué hacer.
+pub fn overlay_page(base: &Path, back: &Path) -> AppResult<()> {
+    let read = |path: &Path| {
+        image::open(path).map_err(|e| {
+            tracing::warn!(error = %e, "no se pudo leer la hoja para juntar las dos caras");
+            AppError::User("No se pudo juntar el frente con la vuelta. Vuelve a escanear la vuelta.".into())
+        })
+    };
+    let front = read(base)?;
+    let back = read(back)?;
+    let color = front.color().has_color() || back.color().has_color();
+    let (w, h) = (front.width().max(back.width()), front.height().max(back.height()));
+    let a = front.to_rgb8();
+    let b = back.to_rgb8();
+    let white = image::Rgb([255u8, 255, 255]);
+    let at = |img: &image::RgbImage, x: u32, y: u32| if x < img.width() && y < img.height() { *img.get_pixel(x, y) } else { white };
+    let luma = |p: image::Rgb<u8>| (p[0] as u32 * 299 + p[1] as u32 * 587 + p[2] as u32 * 114) / 1000;
+
+    // Cuánto de la vuelta se ve y cuánto cae encima de lo oscuro del frente.
+    // Las orillas del vidrio (a veces salen con una raya oscura) no cuentan.
+    const DARK: u32 = 150;
+    let (mx, my) = (w / 50, h / 50);
+    let (mut dark_a, mut dark_b, mut both) = (0u64, 0u64, 0u64);
+    let mut out = image::RgbImage::new(w, h);
+    for y in 0..h {
+        for x in 0..w {
+            let (pa, pb) = (at(&a, x, y), at(&b, x, y));
+            out.put_pixel(x, y, image::Rgb([pa[0].min(pb[0]), pa[1].min(pb[1]), pa[2].min(pb[2])]));
+            if x < mx || y < my || x >= w - mx || y >= h - my {
+                continue;
+            }
+            let (da, db) = (luma(pa) < DARK, luma(pb) < DARK);
+            dark_a += da as u64;
+            dark_b += db as u64;
+            both += (da && db) as u64;
+        }
+    }
+    let area = (w as u64) * (h as u64);
+    if dark_b * 2000 < area {
+        return Err(AppError::User(
+            "En la vuelta no se ve nada. Revisa que la credencial esté boca abajo en el vidrio y vuelve a escanear la vuelta.".into(),
+        ));
+    }
+    let smaller = dark_a.min(dark_b).max(1);
+    if both * 10 > smaller * 3 {
+        return Err(AppError::User(
+            "La vuelta quedó encima del frente. Pon la credencial en la otra mitad del vidrio y vuelve a escanear la vuelta.".into(),
+        ));
+    }
+
+    let mut bytes = Vec::new();
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, 92);
+    let written = if color {
+        out.write_with_encoder(encoder)
+    } else {
+        image::DynamicImage::ImageRgb8(out).to_luma8().write_with_encoder(encoder)
+    };
+    written.map_err(|e| {
+        tracing::warn!(error = %e, "no se pudo guardar la hoja con las dos caras");
+        AppError::User("No se pudo juntar el frente con la vuelta.".into())
+    })?;
+    std::fs::write(base, bytes)?;
+    Ok(())
+}
+
 /// Lo que se necesita de un JPEG para meterlo a un PDF.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JpegInfo {
@@ -821,6 +897,46 @@ mod tests {
         let p = &pages(&dir).unwrap()[0];
         assert_eq!((p.width, p.height), (200, 200));
         assert!(edit_page(&first, 0, Some(Crop { x: 0.5, y: 0.5, w: 0.01, h: 0.01 })).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Hoja blanca con un rectángulo oscuro (la credencial) en `y0..y1`.
+    fn sheet_with_card(y0: u32, y1: u32) -> Vec<u8> {
+        let mut img = image::RgbImage::from_pixel(200, 260, image::Rgb([250, 250, 250]));
+        for y in y0..y1 {
+            for x in 40..160 {
+                img.put_pixel(x, y, image::Rgb([30, 60, 120]));
+            }
+        }
+        let mut out = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut out), image::ImageFormat::Jpeg).unwrap();
+        out
+    }
+
+    #[test]
+    fn junta_frente_y_vuelta_en_una_hoja() {
+        let dir = std::env::temp_dir().join(format!("pos-escaneo-ine-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let (front, back) = (dir.join("hoja-001.jpg"), dir.join(BACK_FILE));
+
+        // Frente arriba, vuelta abajo: quedan las dos.
+        std::fs::write(&front, sheet_with_card(20, 100)).unwrap();
+        std::fs::write(&back, sheet_with_card(150, 230)).unwrap();
+        overlay_page(&front, &back).unwrap();
+        let img = image::open(&front).unwrap().to_luma8();
+        assert!(img.get_pixel(100, 60)[0] < 120, "el frente sigue");
+        assert!(img.get_pixel(100, 190)[0] < 120, "la vuelta aparece");
+        assert!(img.get_pixel(100, 125)[0] > 200, "entre las dos, blanco");
+        assert_eq!(pages(&dir).unwrap().len(), 1, "la vuelta no cuenta como hoja");
+
+        // Vuelta encima del frente: no se junta.
+        std::fs::write(&front, sheet_with_card(20, 100)).unwrap();
+        std::fs::write(&back, sheet_with_card(30, 110)).unwrap();
+        assert!(overlay_page(&front, &back).unwrap_err().to_string().contains("encima"));
+        // Vuelta en blanco: no se junta.
+        std::fs::write(&back, sheet_with_card(0, 0)).unwrap();
+        assert!(overlay_page(&front, &back).unwrap_err().to_string().contains("no se ve nada"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

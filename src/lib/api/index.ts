@@ -662,9 +662,11 @@ export function scanPages(): Promise<ScannedPage[]> {
 }
 
 /** Escanea una hoja más (tarda) y regresa todas las del escaneo. `device`
- * es el escáner elegido en la lista (se recuerda para la próxima). */
-export function scanPage(color: ScanColor, device: string | null): Promise<ScannedPage[]> {
-  return invoke<ScannedPage[]>("scan_page", { color, device });
+ * es el escáner elegido en la lista (se recuerda para la próxima). Con
+ * `onto` (credencial de dos lados, D51) escanea la vuelta y la junta con esa
+ * hoja, que tiene el frente. */
+export function scanPage(color: ScanColor, device: string | null, onto: string | null = null): Promise<ScannedPage[]> {
+  return invoke<ScannedPage[]>("scan_page", { color, device, onto });
 }
 
 // --- Escáneres e impresoras para elegir (D46) ---
