@@ -62,6 +62,7 @@
   import caretDown from "@phosphor-icons/core/assets/regular/caret-down.svg?raw";
   import crop from "@phosphor-icons/core/assets/regular/crop.svg?raw";
   import slidersHorizontal from "@phosphor-icons/core/assets/regular/sliders-horizontal.svg?raw";
+  import creditCard from "@phosphor-icons/core/assets/regular/credit-card.svg?raw";
 
   const icons = {
     "shopping-cart": shoppingCart,
@@ -125,6 +126,7 @@
     "caret-down": caretDown,
     "sliders-horizontal": slidersHorizontal,
     crop,
+    "credit-card": creditCard,
   } as const;
 
   export type IconName = keyof typeof icons;

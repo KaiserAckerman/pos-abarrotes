@@ -19,6 +19,7 @@ use crate::modules::inventory::stock::{self, Movement};
 use crate::modules::backup::{self, BackupFile};
 use crate::modules::updates::{self, PendingUpdate, UpdateCheck, UpdateProgress};
 use crate::modules::reports::{self, PeriodReport, ProductsReport};
+use crate::modules::mercadopago::{self, api as mp_api, CardCharge, MpConfig};
 use crate::modules::{inventory, printing, scanner, settings, whatsapp};
 
 /// Venta en curso compartida con los comandos (vive en memoria y se copia a
@@ -137,6 +138,8 @@ fn update_sale<T>(
 ) -> AppResult<T> {
     let mut current = lock_sale(sale)?;
     let mut conn = lock(db)?;
+    // Mientras la terminal espera el pago, el ticket no cambia (D50).
+    mercadopago::ensure_none_pending(&conn)?;
     let mut next = current.clone();
     let result = change(&mut next, &conn)?;
     draft::save(&mut conn, &next)?;
@@ -219,6 +222,7 @@ pub struct CashResult {
 pub fn sale_pay_cash(db: State<'_, Db>, sale: State<'_, SaleState>, cash_received_cents: i64) -> AppResult<CashResult> {
     let mut current = lock_sale(&sale)?;
     let mut conn = lock(&db)?;
+    mercadopago::ensure_none_pending(&conn)?;
     let receipt = checkout::complete_cash_sale(&mut conn, &current, cash_received_cents)?;
     current.clear();
     Ok(CashResult { receipt, sale: current.view() })
@@ -1007,4 +1011,334 @@ pub fn test_mode_set(db: State<'_, Db>, sale: State<'_, SaleState>, on: bool) ->
     let conn = db::switch_test_mode(&db, on)?;
     *current = draft::load(&conn)?;
     Ok(())
+}
+
+// --- Mercado Pago Point (fase 3, D50) ---
+//
+// Las llamadas a Mercado Pago son `async` y nunca se hacen con un candado
+// tomado: se lee lo necesario, se suelta, se llama y se vuelve a tomar.
+
+fn data_dir(db: &Db) -> AppResult<std::path::PathBuf> {
+    db.path()
+        .parent()
+        .map(|p| p.to_path_buf())
+        .ok_or_else(|| AppError::User("No se encontró la carpeta de datos del programa.".into()))
+}
+
+/// Cliente con la credencial de esta PC.
+fn mp_client(db: &Db) -> AppResult<mp_api::Client> {
+    let token = mercadopago::secret::load(&data_dir(db)?)?.ok_or_else(|| {
+        AppError::User("Falta la credencial de Mercado Pago. Ponla en Configuración, Mercado Pago.".into())
+    })?;
+    mp_api::Client::new(&token).map_err(|e| AppError::User(e.friendly()))
+}
+
+fn mp_error(e: mp_api::ApiError) -> AppError {
+    tracing::warn!(error = %e, "Mercado Pago");
+    AppError::User(e.friendly())
+}
+
+fn mp_config_of(db: &Db) -> AppResult<MpConfig> {
+    let has_token = mercadopago::secret::load(&data_dir(db)?)?.is_some();
+    mercadopago::config(&*lock(db)?, has_token)
+}
+
+/// Configuración, Mercado Pago.
+#[tauri::command]
+pub fn mp_config(db: State<'_, Db>) -> AppResult<MpConfig> {
+    mp_config_of(&db)
+}
+
+/// Guarda la credencial (Access Token) de esta PC después de revisar con
+/// Mercado Pago que sirve. Nunca se regresa a la interfaz.
+#[tauri::command]
+pub async fn mp_save_token(db: State<'_, Db>, token: String) -> AppResult<MpConfig> {
+    let token = token.trim().to_string();
+    if token.len() < 20 || token.contains(char::is_whitespace) {
+        return Err(AppError::User(
+            "Eso no parece una credencial. Copia completo el Access Token de Mercado Pago (empieza con APP_USR- o TEST-).".into(),
+        ));
+    }
+    let client = mp_api::Client::new(&token).map_err(mp_error)?;
+    let account = client.me().await.map_err(mp_error)?;
+    mercadopago::secret::save(&data_dir(&db)?, &token)?;
+    {
+        let conn = lock(&db)?;
+        let name = account.nickname.clone().unwrap_or_else(|| format!("Cuenta {}", account.id));
+        settings::set_text(&conn, mercadopago::ACCOUNT, &name)?;
+    }
+    tracing::info!(account = account.id, "credencial de Mercado Pago guardada");
+    mp_config_of(&db)
+}
+
+/// Quita la credencial y la terminal de esta PC.
+#[tauri::command]
+pub fn mp_forget(db: State<'_, Db>) -> AppResult<MpConfig> {
+    {
+        let conn = lock(&db)?;
+        mercadopago::ensure_none_pending(&conn)?;
+        settings::set_text(&conn, mercadopago::ACCOUNT, "")?;
+        settings::set_text(&conn, mercadopago::TERMINAL, "")?;
+    }
+    mercadopago::secret::remove(&data_dir(&db)?)?;
+    tracing::info!("credencial de Mercado Pago quitada");
+    mp_config_of(&db)
+}
+
+/// Terminales de la cuenta.
+#[tauri::command]
+pub async fn mp_terminals(db: State<'_, Db>) -> AppResult<Vec<mp_api::Terminal>> {
+    let client = mp_client(&db)?;
+    client.terminals().await.map_err(mp_error)
+}
+
+/// Usar esta terminal en esta PC: la pasa a modo PDV (conectada al
+/// programa) si no lo está, la guarda y enciende el botón "Tarjeta".
+#[tauri::command]
+pub async fn mp_use_terminal(db: State<'_, Db>, terminal_id: String) -> AppResult<MpConfig> {
+    let terminal_id = terminal_id.trim().to_string();
+    if terminal_id.is_empty() {
+        return Err(AppError::User("Elige una terminal.".into()));
+    }
+    mercadopago::ensure_none_pending(&*lock(&db)?)?;
+    if !mercadopago::is_test_terminal(&terminal_id) {
+        let client = mp_client(&db)?;
+        let mode = client
+            .terminals()
+            .await
+            .map_err(mp_error)?
+            .into_iter()
+            .find(|t| t.id == terminal_id)
+            .ok_or_else(|| AppError::User("Esa terminal no está en la cuenta de Mercado Pago.".into()))?
+            .operating_mode;
+        if mode.as_deref() != Some("PDV") {
+            client.set_mode(&terminal_id, "PDV").await.map_err(mp_error)?;
+            tracing::info!(%terminal_id, "terminal pasada a modo PDV");
+        }
+    }
+    {
+        let conn = lock(&db)?;
+        settings::set_text(&conn, mercadopago::TERMINAL, &terminal_id)?;
+        mercadopago::set_enabled(&conn, true)?;
+    }
+    mp_config_of(&db)
+}
+
+/// Deja la terminal elegida cobrando sola, sin el programa (modo
+/// STANDALONE), por ejemplo antes de llevársela o si el programa no se va a
+/// usar. Necesita internet.
+#[tauri::command]
+pub async fn mp_terminal_standalone(db: State<'_, Db>) -> AppResult<MpConfig> {
+    let terminal_id = {
+        let conn = lock(&db)?;
+        mercadopago::ensure_none_pending(&conn)?;
+        settings::text(&conn, mercadopago::TERMINAL)?
+    }
+    .ok_or_else(|| AppError::User("No hay terminal elegida.".into()))?;
+    if !mercadopago::is_test_terminal(&terminal_id) {
+        mp_client(&db)?.set_mode(&terminal_id, "STANDALONE").await.map_err(mp_error)?;
+    }
+    settings::set_text(&*lock(&db)?, mercadopago::TERMINAL, "")?;
+    tracing::info!(%terminal_id, "terminal pasada a modo STANDALONE");
+    mp_config_of(&db)
+}
+
+/// Mostrar u ocultar el botón "Tarjeta" en Vender. Sin terminal elegida,
+/// "Tarjeta" solo ofrece "Tarjeta (manual)".
+#[tauri::command]
+pub fn mp_set_enabled(db: State<'_, Db>, on: bool) -> AppResult<MpConfig> {
+    mercadopago::set_enabled(&*lock(&db)?, on)?;
+    mp_config_of(&db)
+}
+
+/// Pregunta a Mercado Pago por el cobro pendiente y, si ya se pagó, cierra
+/// la venta. Sin respuesta, regresa el estado guardado con `offline`.
+async fn card_refresh(db: &Db, sale: &SaleState) -> AppResult<CardCharge> {
+    let Some(order) = mercadopago::pending(&*lock(db)?)? else {
+        return Ok(CardCharge::none());
+    };
+    let client = mp_client(db)?;
+    // Si no se supo si la orden se creó (se cortó la conexión), se vuelve a
+    // mandar con la misma referencia: Mercado Pago regresa la misma orden.
+    let answer = match &order.mp_order_id {
+        Some(id) => client.get_order(id).await,
+        None => client.create_order(&order.external_reference, &order.terminal_id, order.amount_cents).await,
+    };
+    let (mp_order, raw) = match answer {
+        Ok(v) => v,
+        Err(e) if e.is_offline() => {
+            tracing::warn!(error = %e, "sin respuesta de Mercado Pago, se sigue intentando");
+            return Ok(CardCharge::of(&order, &order.status, None, true));
+        }
+        Err(e) => {
+            // Si nunca se creó y Mercado Pago no la acepta, ya no hay nada que esperar.
+            if order.mp_order_id.is_none() {
+                mercadopago::finish(&*lock(db)?, order.row_id, "error", Some(&e.to_string()))?;
+            }
+            return Err(mp_error(e));
+        }
+    };
+
+    // Orden de candados: primero la venta, luego la base.
+    let mut current = lock_sale(sale)?;
+    let mut conn = lock(db)?;
+    mercadopago::record(&conn, order.row_id, &mp_order, &raw)?;
+    let detail = mp_order.payment().and_then(|p| p.status_detail.clone()).or(mp_order.status_detail.clone());
+    let mut view = CardCharge::of(&order, &mp_order.status, detail.as_deref(), false);
+    if mercadopago::outcome(&mp_order.status) == mercadopago::Outcome::Approved {
+        let receipt = checkout::complete_sale(
+            &mut conn,
+            &current,
+            checkout::Payment::CardMp { mp_order_row: order.row_id },
+        )?;
+        current.clear();
+        view.receipt = Some(receipt);
+        view.sale = Some(current.view());
+    }
+    Ok(view)
+}
+
+/// "Tarjeta": manda el total de la venta a la terminal.
+#[tauri::command]
+pub async fn sale_card_start(db: State<'_, Db>, sale: State<'_, SaleState>) -> AppResult<CardCharge> {
+    let order = {
+        let current = lock_sale(&sale)?;
+        let conn = lock(&db)?;
+        if let Some(p) = mercadopago::pending(&conn)? {
+            // Ya hay uno (por ejemplo, se cerró el programa a medias): se retoma.
+            return Ok(CardCharge::of(&p, &p.status, None, false));
+        }
+        checkout::validate_chargeable(&current)?;
+        let terminal = settings::text(&conn, mercadopago::TERMINAL)?.ok_or_else(|| {
+            AppError::User("No hay terminal elegida. Elígela en Configuración, Mercado Pago, o cobra con \"Tarjeta (manual)\".".into())
+        })?;
+        let client_ok = mercadopago::secret::load(&data_dir(&db)?)?.is_some();
+        if !client_ok {
+            return Err(AppError::User(
+                "Falta la credencial de Mercado Pago. Ponla en Configuración, Mercado Pago.".into(),
+            ));
+        }
+        mercadopago::start(&conn, &terminal, current.total_cents())?
+    };
+    let client = mp_client(&db)?;
+    match client.create_order(&order.external_reference, &order.terminal_id, order.amount_cents).await {
+        Ok((mp_order, raw)) => {
+            mercadopago::record(&*lock(&db)?, order.row_id, &mp_order, &raw)?;
+            tracing::info!(row = order.row_id, order = %mp_order.id, "cobro mandado a la terminal");
+            Ok(CardCharge::of(&order, &mp_order.status, mp_order.status_detail.as_deref(), false))
+        }
+        // No salió: no hay nada en la terminal.
+        Err(e @ mp_api::ApiError::NotSent(_)) => {
+            mercadopago::finish(&*lock(&db)?, order.row_id, "not_sent", Some(&e.to_string()))?;
+            Err(mp_error(e))
+        }
+        // Salió pero no se supo la respuesta: puede estar en la terminal.
+        // Se sigue preguntando (la siguiente vez se repite con la misma referencia).
+        Err(e @ mp_api::ApiError::NoAnswer(_)) => {
+            tracing::warn!(error = %e, "no se supo si el cobro llegó a Mercado Pago");
+            Ok(CardCharge::of(&order, "sending", None, true))
+        }
+        Err(e) => {
+            mercadopago::finish(&*lock(&db)?, order.row_id, "error", Some(&e.to_string()))?;
+            Err(mp_error(e))
+        }
+    }
+}
+
+/// Cómo va el cobro con tarjeta (la interfaz pregunta cada 2 segundos).
+/// También sirve al abrir Vender para retomar uno que quedó a medias.
+#[tauri::command]
+pub async fn sale_card_check(db: State<'_, Db>, sale: State<'_, SaleState>) -> AppResult<CardCharge> {
+    card_refresh(&db, &sale).await
+}
+
+/// "Cancelar cobro": cancela la orden antes de que el cliente pague. Si la
+/// terminal ya la tenía, Mercado Pago la cancela después: la interfaz sigue
+/// preguntando hasta que diga "cancelado" (o "aprobado", si el cliente
+/// alcanzó a pagar).
+#[tauri::command]
+pub async fn sale_card_cancel(db: State<'_, Db>, sale: State<'_, SaleState>) -> AppResult<CardCharge> {
+    // Primero se pregunta: si ya se pagó, se cierra la venta y no se cancela.
+    let now = card_refresh(&db, &sale).await;
+    if let Ok(v) = &now {
+        if v.state != "waiting" {
+            return now;
+        }
+    }
+    let Some(order) = mercadopago::pending(&*lock(&db)?)? else {
+        return Ok(CardCharge::none());
+    };
+    let Some(order_id) = order.mp_order_id.clone() else {
+        // Nunca se supo si llegó a Mercado Pago y no hay conexión para saberlo.
+        return Err(AppError::User(
+            "No hay conexión con Mercado Pago para cancelar. Si la terminal muestra el cobro, cancélalo en la terminal y luego toca \"Dejar de esperar\".".into(),
+        ));
+    };
+    let client = mp_client(&db)?;
+    match client.cancel_order(&order_id).await {
+        Ok((status, mp_order)) => {
+            let conn = lock(&db)?;
+            mercadopago::set_cancel_requested(&conn, order.row_id)?;
+            if let Some(o) = mp_order.filter(|o| o.id == order_id) {
+                mercadopago::record(&conn, order.row_id, &o, "")?;
+            }
+            tracing::info!(row = order.row_id, status, "cancelación pedida");
+            let order = mercadopago::pending(&conn)?;
+            Ok(match order {
+                Some(o) => CardCharge::of(&o, &o.status, None, false),
+                None => {
+                    let mut v = CardCharge::none();
+                    v.state = "ended".into();
+                    v.message = mercadopago::message("canceled", None, true);
+                    v
+                }
+            })
+        }
+        Err(e) => Err(mp_error(e)),
+    }
+}
+
+/// "Dejar de esperar": da por terminado un cobro que no contesta (por
+/// ejemplo, sin internet). Ya confirmado en la interfaz: si el cliente
+/// llegara a pagar en la terminal, ese pago no quedaría en ninguna venta.
+#[tauri::command]
+pub fn sale_card_abandon(db: State<'_, Db>) -> AppResult<CardCharge> {
+    let conn = lock(&db)?;
+    if let Some(o) = mercadopago::pending(&conn)? {
+        mercadopago::finish(&conn, o.row_id, "abandoned", None)?;
+        tracing::warn!(row = o.row_id, order = ?o.mp_order_id, "se dejó de esperar un cobro con tarjeta");
+    }
+    let mut v = CardCharge::none();
+    v.state = "ended".into();
+    v.message = mercadopago::message("abandoned", None, false);
+    Ok(v)
+}
+
+/// Solo con la terminal virtual de pruebas: simula lo que haría el cliente.
+#[tauri::command]
+pub async fn sale_card_simulate(db: State<'_, Db>, status: String) -> AppResult<()> {
+    if !matches!(status.as_str(), "processed" | "failed" | "canceled" | "expired") {
+        return Err(AppError::User("Esa simulación no existe.".into()));
+    }
+    let order = mercadopago::pending(&*lock(&db)?)?
+        .ok_or_else(|| AppError::User("No hay cobro con tarjeta en espera.".into()))?;
+    if !mercadopago::is_test_terminal(&order.terminal_id) {
+        return Err(AppError::User("Solo se puede simular con la terminal de prueba.".into()));
+    }
+    let id = order
+        .mp_order_id
+        .ok_or_else(|| AppError::User("El cobro todavía no llega a Mercado Pago.".into()))?;
+    mp_client(&db)?.simulate(&id, &status).await.map_err(mp_error)
+}
+
+/// "Tarjeta (manual)": se cobró directo en la terminal, sin el programa
+/// (por ejemplo, sin internet). Cierra la venta con un pago `card_manual`.
+#[tauri::command]
+pub fn sale_pay_card_manual(db: State<'_, Db>, sale: State<'_, SaleState>) -> AppResult<CashResult> {
+    let mut current = lock_sale(&sale)?;
+    let mut conn = lock(&db)?;
+    mercadopago::ensure_none_pending(&conn)?;
+    let receipt = checkout::complete_sale(&mut conn, &current, checkout::Payment::CardManual)?;
+    current.clear();
+    Ok(CashResult { receipt, sale: current.view() })
 }

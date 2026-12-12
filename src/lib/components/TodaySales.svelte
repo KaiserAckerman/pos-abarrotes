@@ -5,7 +5,14 @@
   // inventario en una sola transacción (D27).
   import { onMount } from "svelte";
   import Icon from "./Icon.svelte";
-  import { saleCancelCompleted, saleDetail, salesToday, type SaleDetail, type SaleSummary } from "../api";
+  import {
+    saleCancelCompleted,
+    saleDetail,
+    salesToday,
+    type CardInfo,
+    type SaleDetail,
+    type SaleSummary,
+  } from "../api";
   import { formatCents } from "../utils/money";
   import { formatQty } from "../utils/quantity";
 
@@ -52,6 +59,25 @@
     }
   }
 
+  const brands: Record<string, string> = {
+    visa: "Visa",
+    debvisa: "Visa",
+    master: "Mastercard",
+    debmaster: "Mastercard",
+    amex: "American Express",
+    carnet: "Carnet",
+    debcarnet: "Carnet",
+  };
+
+  /** "Tarjeta de débito Visa terminación 4242". */
+  function cardText(card: CardInfo | null): string {
+    if (!card) return "Tarjeta";
+    const kind = card.kind === "credit_card" ? "de crédito" : card.kind === "debit_card" ? "de débito" : "";
+    const brand = card.brand ? (brands[card.brand] ?? card.brand) : "";
+    const end = card.lastDigits ? `terminación ${card.lastDigits}` : "";
+    return ["Tarjeta", kind, brand, end].filter(Boolean).join(" ");
+  }
+
   function askCancel() {
     reason = null;
     error = null;
@@ -65,7 +91,10 @@
       const done = await saleCancelCompleted(selected.id, reason);
       selected = done;
       confirming = false;
-      message = `Se canceló la venta ${done.folio}. Los productos regresaron al inventario. Si hay que devolver dinero, son ${formatCents(done.totalCents)}.`;
+      message =
+        done.method === "cash"
+          ? `Se canceló la venta ${done.folio}. Los productos regresaron al inventario. Si hay que devolver dinero, son ${formatCents(done.totalCents)}.`
+          : `Se canceló la venta ${done.folio}. Los productos regresaron al inventario. Se pagó con tarjeta: el dinero no se regresa solo; si hay que devolverlo, hazlo desde la app de Mercado Pago.`;
       await load();
       onChanged?.();
     } catch (e) {
@@ -105,7 +134,7 @@
           <li>
             <button class="row" class:selected={selected?.id === s.id} class:cancelled={s.status === "cancelled"} onclick={() => open(s.id)}>
               <span class="folio">Venta {s.folio}</span>
-              <span class="label">{time(s.completedAt)}, {items(s.itemCountMilli)}</span>
+              <span class="label">{time(s.completedAt)}, {items(s.itemCountMilli)}{s.method && s.method !== "cash" ? ", tarjeta" : ""}</span>
               <span class="total">{formatCents(s.totalCents)}</span>
               {#if s.status === "cancelled"}<span class="tag">Cancelada</span>{/if}
             </button>
@@ -152,7 +181,17 @@
       <dl>
         <dt>Total</dt>
         <dd class="big">{formatCents(selected.totalCents)}</dd>
-        {#if selected.cashReceivedCents !== null}
+        {#if selected.method === "card_mp"}
+          <dt class="label">Pagó con</dt>
+          <dd>{cardText(selected.card)}</dd>
+          {#if selected.card?.paymentId}
+            <dt class="label">Operación</dt>
+            <dd class="op">{selected.card.paymentId}</dd>
+          {/if}
+        {:else if selected.method === "card_manual"}
+          <dt class="label">Pagó con</dt>
+          <dd>Tarjeta (manual)</dd>
+        {:else if selected.cashReceivedCents !== null}
           <dt class="label">Pagó con</dt>
           <dd>{formatCents(selected.cashReceivedCents)}</dd>
           <dt class="label">Cambio</dt>
@@ -182,6 +221,12 @@
         ¿Seguro que quieres cancelar la venta {selected.folio} de <strong>{formatCents(selected.totalCents)}</strong>?
         Los productos regresan al inventario y la venta deja de contar en la caja del día.
       </p>
+      {#if selected.method && selected.method !== "cash"}
+        <div class="infobar">
+          <Icon name="warning" />
+          <span>Se pagó con tarjeta. Cancelarla aquí no le regresa el dinero al cliente: eso se hace desde la app de Mercado Pago.</span>
+        </div>
+      {/if}
       <span class="label">¿Por qué se cancela?</span>
       <div class="choices">
         {#each reasons as r (r)}
@@ -347,6 +392,10 @@
   dd {
     margin: 0;
     text-align: right;
+  }
+  .op {
+    font-size: var(--text-label);
+    overflow-wrap: anywhere;
   }
   .big {
     font-size: var(--text-title);

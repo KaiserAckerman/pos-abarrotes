@@ -27,8 +27,23 @@ pub struct Receipt {
     pub sale_id: i64,
     pub folio: String,
     pub total_cents: i64,
+    /// `cash` | `card_mp` | `card_manual`
+    pub method: String,
+    /// En tarjeta, lo mismo que el total.
     pub cash_received_cents: i64,
+    /// En tarjeta, 0.
     pub change_cents: i64,
+}
+
+/// Cómo se pagó la venta.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Payment {
+    Cash { received_cents: i64 },
+    /// Con la terminal conectada al programa (D50): el renglón de `mp_orders`
+    /// aprobado. Se liga a la venta en la misma transacción.
+    CardMp { mp_order_row: i64 },
+    /// Cobrada directo en la terminal, sin el programa (sin internet, D50).
+    CardManual,
 }
 
 /// Resumen de la caja abierta (Configuración; el corte usa `closing`).
@@ -41,6 +56,8 @@ pub struct DaySummary {
     pub total_cents: i64,
     /// Efectivo cobrado (ya descontado el cambio).
     pub cash_cents: i64,
+    /// Cobrado con tarjeta (terminal y "Tarjeta (manual)", D50).
+    pub card_cents: i64,
     /// Ventas cobradas que luego se cancelaron (no suman en el total).
     pub cancelled_count: i64,
 }
@@ -69,8 +86,8 @@ pub fn ensure_open_session(conn: &Connection) -> AppResult<i64> {
     Ok(id)
 }
 
-/// Revisa que se pueda cobrar en efectivo y calcula el cambio.
-pub fn validate_cash(sale: &CurrentSale, cash_received_cents: i64) -> AppResult<i64> {
+/// Revisa que la venta tenga algo que cobrar.
+pub fn validate_chargeable(sale: &CurrentSale) -> AppResult<()> {
     if sale.is_empty() {
         return Err(AppError::User("La venta está vacía. Escanea un producto primero.".into()));
     }
@@ -80,6 +97,13 @@ pub fn validate_cash(sale: &CurrentSale, cash_received_cents: i64) -> AppResult<
             "El total es $0.00. Revisa los precios de los productos antes de cobrar.".into(),
         ));
     }
+    Ok(())
+}
+
+/// Revisa que se pueda cobrar en efectivo y calcula el cambio.
+pub fn validate_cash(sale: &CurrentSale, cash_received_cents: i64) -> AppResult<i64> {
+    validate_chargeable(sale)?;
+    let total = sale.total_cents();
     if cash_received_cents > MAX_CASH_RECEIVED_CENTS {
         return Err(AppError::User("Esa cantidad es demasiado grande. Revisa lo que te dieron.".into()));
     }
@@ -95,7 +119,25 @@ pub fn validate_cash(sale: &CurrentSale, cash_received_cents: i64) -> AppResult<
 /// Guarda la venta cobrada en efectivo, en una sola transacción.
 /// El llamador vacía la venta en memoria solo si esto sale bien.
 pub fn complete_cash_sale(conn: &mut Connection, sale: &CurrentSale, cash_received_cents: i64) -> AppResult<Receipt> {
-    let change_cents = validate_cash(sale, cash_received_cents)?;
+    complete_sale(conn, sale, Payment::Cash { received_cents: cash_received_cents })
+}
+
+/// Guarda la venta cobrada (efectivo o tarjeta), en una sola transacción:
+/// venta, partidas, inventario, pago, la orden de Mercado Pago ligada (si
+/// hay) y vaciar la copia del ticket. El llamador vacía la venta en memoria
+/// solo si esto sale bien.
+pub fn complete_sale(conn: &mut Connection, sale: &CurrentSale, payment: Payment) -> AppResult<Receipt> {
+    let (method, received, change_cents) = match payment {
+        Payment::Cash { received_cents } => ("cash", received_cents, validate_cash(sale, received_cents)?),
+        Payment::CardMp { .. } => {
+            validate_chargeable(sale)?;
+            ("card_mp", sale.total_cents(), 0)
+        }
+        Payment::CardManual => {
+            validate_chargeable(sale)?;
+            ("card_manual", sale.total_cents(), 0)
+        }
+    };
     let total_cents = sale.total_cents();
 
     let tx = conn.transaction()?;
@@ -148,25 +190,60 @@ pub fn complete_cash_sale(conn: &mut Connection, sale: &CurrentSale, cash_receiv
         }
     }
 
-    tx.execute(
-        "INSERT INTO payments (sale_id, method, amount_cents, cash_received_cents, change_cents)
-         VALUES (?1, 'cash', ?2, ?3, ?4)",
-        params![sale_id, total_cents, cash_received_cents, change_cents],
-    )?;
+    match payment {
+        Payment::Cash { .. } => {
+            tx.execute(
+                "INSERT INTO payments (sale_id, method, amount_cents, cash_received_cents, change_cents)
+                 VALUES (?1, 'cash', ?2, ?3, ?4)",
+                params![sale_id, total_cents, received, change_cents],
+            )?;
+        }
+        Payment::CardMp { mp_order_row } => {
+            // La orden tiene que ser por el mismo monto: mientras se espera
+            // el pago la venta no se puede cambiar (ver `mercadopago`).
+            let amount: Option<i64> = tx
+                .query_row(
+                    "SELECT amount_cents FROM mp_orders
+                     WHERE id = ?1 AND sale_id IS NULL AND finished = 0 AND status = 'processed'",
+                    [mp_order_row],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if amount != Some(total_cents) {
+                return Err(AppError::User(
+                    "El cobro de la terminal no coincide con el total de la venta. Llama a soporte.".into(),
+                ));
+            }
+            tx.execute(
+                "INSERT INTO payments (sale_id, method, amount_cents, mp_order_id) VALUES (?1, 'card_mp', ?2, ?3)",
+                params![sale_id, total_cents, mp_order_row],
+            )?;
+            tx.execute(
+                "UPDATE mp_orders SET sale_id = ?1, finished = 1, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?2",
+                params![sale_id, mp_order_row],
+            )?;
+        }
+        Payment::CardManual => {
+            tx.execute(
+                "INSERT INTO payments (sale_id, method, amount_cents) VALUES (?1, 'card_manual', ?2)",
+                params![sale_id, total_cents],
+            )?;
+        }
+    }
 
     // En la misma transacción se vacía la copia del ticket: tras un apagón
     // nunca puede quedar la venta guardada y además el ticket por cobrar.
     draft::write(&tx, &CurrentSale::default())?;
     tx.commit()?;
 
-    tracing::info!(sale_id, %folio, total_cents, "venta terminada en efectivo");
-    Ok(Receipt { sale_id, folio, total_cents, cash_received_cents, change_cents })
+    tracing::info!(sale_id, %folio, total_cents, method, "venta terminada");
+    Ok(Receipt { sale_id, folio, total_cents, method: method.into(), cash_received_cents: received, change_cents })
 }
 
 /// Ventas y efectivo de la caja abierta.
 pub fn day_summary(conn: &Connection) -> AppResult<DaySummary> {
     let Some((session_id, opened_at)) = open_session(conn)? else {
-        return Ok(DaySummary { opened_at: None, sale_count: 0, total_cents: 0, cash_cents: 0, cancelled_count: 0 });
+        return Ok(DaySummary { opened_at: None, sale_count: 0, total_cents: 0, cash_cents: 0, card_cents: 0, cancelled_count: 0 });
     };
     let (sale_count, total_cents): (i64, i64) = conn.query_row(
         "SELECT COUNT(*), COALESCE(SUM(total_cents), 0) FROM sales
@@ -174,19 +251,21 @@ pub fn day_summary(conn: &Connection) -> AppResult<DaySummary> {
         [session_id],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
-    let cash_cents: i64 = conn.query_row(
-        "SELECT COALESCE(SUM(p.amount_cents), 0) FROM payments p
+    let (cash_cents, card_cents): (i64, i64) = conn.query_row(
+        "SELECT COALESCE(SUM(CASE WHEN p.method = 'cash' THEN p.amount_cents END), 0),
+                COALESCE(SUM(CASE WHEN p.method IN ('card_mp', 'card_manual') THEN p.amount_cents END), 0)
+         FROM payments p
          JOIN sales s ON s.id = p.sale_id
-         WHERE s.cash_session_id = ?1 AND s.status = 'completed' AND p.method = 'cash'",
+         WHERE s.cash_session_id = ?1 AND s.status = 'completed'",
         [session_id],
-        |r| r.get(0),
+        |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
     let cancelled_count: i64 = conn.query_row(
         "SELECT COUNT(*) FROM sales WHERE cash_session_id = ?1 AND status = 'cancelled'",
         [session_id],
         |r| r.get(0),
     )?;
-    Ok(DaySummary { opened_at: Some(opened_at), sale_count, total_cents, cash_cents, cancelled_count })
+    Ok(DaySummary { opened_at: Some(opened_at), sale_count, total_cents, cash_cents, card_cents, cancelled_count })
 }
 
 /// 1550 → "$15.50" (solo para mensajes de error).

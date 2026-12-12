@@ -24,6 +24,8 @@ export interface DaySummary {
   saleCount: number;
   totalCents: number;
   cashCents: number;
+  /** Cobrado con tarjeta (terminal y manual). */
+  cardCents: number;
   /** Ventas cobradas que luego se cancelaron (no suman). */
   cancelledCount: number;
 }
@@ -117,11 +119,16 @@ export function saleCancel(): Promise<SaleView> {
 }
 
 /** Lo que regresa Rust al terminar una venta. */
+export type PaymentMethod = "cash" | "card_mp" | "card_manual";
+
 export interface Receipt {
   saleId: number;
   folio: string;
   totalCents: number;
+  method: PaymentMethod;
+  /** En tarjeta, igual al total. */
   cashReceivedCents: number;
+  /** En tarjeta, 0. */
   changeCents: number;
 }
 
@@ -259,6 +266,7 @@ export interface SaleSummary {
   totalCents: number;
   itemCountMilli: number;
   completedAt: string | null;
+  method: PaymentMethod | null;
 }
 
 export interface SaleItemView {
@@ -279,9 +287,23 @@ export interface SaleDetail {
   cancelReason: string | null;
   cashReceivedCents: number | null;
   changeCents: number | null;
+  method: PaymentMethod | null;
+  /** Tarjeta con la que se pagó en la terminal. */
+  card: CardInfo | null;
   /** Solo las ventas de la caja abierta (antes del corte) se pueden cancelar. */
   inOpenSession: boolean;
   items: SaleItemView[];
+}
+
+export interface CardInfo {
+  /** visa, master, amex… */
+  brand: string | null;
+  /** credit_card, debit_card… */
+  kind: string | null;
+  lastDigits: string | null;
+  /** Número de operación en Mercado Pago. */
+  paymentId: string | null;
+  orderId: string | null;
 }
 
 export function salesToday(): Promise<SaleSummary[]> {
@@ -319,6 +341,10 @@ export interface CashTotals {
   openingCashCents: number;
   /** Efectivo de las ventas, ya sin el cambio. */
   cashSalesCents: number;
+  /** Cobrado con la terminal conectada (llega a Mercado Pago, no a la caja). */
+  cardMpCents: number;
+  /** "Tarjeta (manual)": cobrado directo en la terminal. */
+  cardManualCents: number;
   cashInCents: number;
   cashOutCents: number;
   /** Fondo + ventas en efectivo + entradas − salidas. */
@@ -804,4 +830,83 @@ export function reportClosings(from: string, to: string): Promise<Closing[]> {
 /** "Descargar en Excel": guarda el reporte en Descargas y lo abre. Regresa la ruta. */
 export function reportExport(from: string, to: string): Promise<string> {
   return invoke<string>("report_export", { from, to });
+}
+
+// ---- Mercado Pago Point (fase 3, D50) ----
+
+export interface MpConfig {
+  /** El botón "Tarjeta" aparece en Vender. */
+  enabled: boolean;
+  /** Hay credencial guardada en esta computadora. */
+  hasToken: boolean;
+  account: string | null;
+  terminalId: string | null;
+  testTerminal: boolean;
+  testTerminalId: string;
+}
+
+export interface MpTerminal {
+  id: string;
+  /** PDV (conectada al programa), STANDALONE (cobra sola) o UNDEFINED. */
+  operatingMode: string | null;
+  storeId: string | null;
+  externalPosId: string | null;
+}
+
+export interface CardCharge {
+  state: "none" | "waiting" | "approved" | "ended";
+  message: string;
+  amountCents: number;
+  /** La última pregunta a Mercado Pago no tuvo respuesta. */
+  offline: boolean;
+  cancelRequested: boolean;
+  /** Terminal de prueba: se puede simular el pago. */
+  canSimulate: boolean;
+  receipt: Receipt | null;
+  /** La venta en curso ya vacía (al aprobarse). */
+  sale: SaleView | null;
+}
+
+export function mpConfig(): Promise<MpConfig> {
+  return invoke<MpConfig>("mp_config");
+}
+/** Revisa la credencial con Mercado Pago y la guarda en esta computadora. */
+export function mpSaveToken(token: string): Promise<MpConfig> {
+  return invoke<MpConfig>("mp_save_token", { token });
+}
+export function mpForget(): Promise<MpConfig> {
+  return invoke<MpConfig>("mp_forget");
+}
+export function mpTerminals(): Promise<MpTerminal[]> {
+  return invoke<MpTerminal[]>("mp_terminals");
+}
+export function mpUseTerminal(terminalId: string): Promise<MpConfig> {
+  return invoke<MpConfig>("mp_use_terminal", { terminalId });
+}
+export function mpTerminalStandalone(): Promise<MpConfig> {
+  return invoke<MpConfig>("mp_terminal_standalone");
+}
+export function mpSetEnabled(on: boolean): Promise<MpConfig> {
+  return invoke<MpConfig>("mp_set_enabled", { on });
+}
+/** "Tarjeta": manda el total a la terminal. */
+export function saleCardStart(): Promise<CardCharge> {
+  return invoke<CardCharge>("sale_card_start");
+}
+/** Cómo va el cobro (cada 2 segundos). Si se aprobó, la venta ya quedó cerrada. */
+export function saleCardCheck(): Promise<CardCharge> {
+  return invoke<CardCharge>("sale_card_check");
+}
+export function saleCardCancel(): Promise<CardCharge> {
+  return invoke<CardCharge>("sale_card_cancel");
+}
+export function saleCardAbandon(): Promise<CardCharge> {
+  return invoke<CardCharge>("sale_card_abandon");
+}
+export function saleCardSimulate(status: "processed" | "failed" | "canceled" | "expired"): Promise<void> {
+  return invoke<void>("sale_card_simulate", { status });
+}
+/** "Tarjeta (manual)": se cobró directo en la terminal. */
+export function salePayCardManual(): Promise<CashResult> {
+  return invoke<CashResult>("sale_pay_card_manual");
 }

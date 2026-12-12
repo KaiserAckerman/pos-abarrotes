@@ -66,7 +66,8 @@
   5. Botón para **cancelar** la orden desde el POS si el cliente se arrepiente.
 - **Configuración previa:** crear una aplicación en "Tus integraciones" con la cuenta del dueño, obtener credenciales (de prueba y de producción) y poner la terminal en modo integrado (PDV). Esto se hace con él presente.
 - **Sin internet:** se cobra directo en la terminal y se registra como `card_manual`. Hay que confirmar si en modo integrado la terminal permite cobrar a mano.
-- El access token se guarda en el Administrador de credenciales de Windows.
+- El access token se guarda en el Administrador de credenciales de Windows (D50).
+- **Así quedó programado (D50):** ver `docs/mercado-pago.md` para configurarlo y probarlo. Cada computadora tiene su propia cuenta y terminal. Mientras la terminal espera, la venta no se puede cambiar. Con la terminal virtual de Mercado Pago (`SBX0000001`) y credenciales de prueba se puede probar sin aparato.
 
 ## Respaldos
 

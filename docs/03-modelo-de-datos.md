@@ -116,15 +116,22 @@ Una venta puede tener **varios pagos** (efectivo + tarjeta, y más adelante fiad
 `card_manual` es para cuando no hay internet y se cobró directo en la terminal.
 
 ### `mp_orders` (Mercado Pago Point)
+
+Un renglón por cada cobro mandado a la terminal (D50). Se crea **antes** de la venta (la venta en curso vive en memoria, D22), así que `sale_id` se llena hasta que se aprueba. Solo puede haber uno sin terminar (`finished = 0`).
+
 | Columna | Tipo | Notas |
 |---|---|---|
 | id | INTEGER PK | |
-| sale_id | INTEGER FK | |
-| external_reference | TEXT UNIQUE | Liga la orden con la venta |
-| mp_order_id | TEXT NULL | ID devuelto por la API |
+| sale_id | INTEGER FK NULL | Venta que se cerró con este cobro; vacío si no se pagó (migración 0010) |
+| external_reference | TEXT UNIQUE | `pos-<uuid>`; también es la llave de idempotencia |
+| mp_order_id | TEXT NULL | ID devuelto por la API (`ORD…`); vacío si no se llegó a crear |
 | terminal_id | TEXT | |
 | amount_cents | INTEGER | |
-| status | TEXT | Estado según la API (creada, procesando, aprobada, cancelada, rechazada…) |
+| status | TEXT | Estado de la API (`created`, `at_terminal`, `processed`, `canceled`, `expired`, `failed`…) o del programa (`sending`, `not_sent`, `error`, `abandoned`) |
+| status_detail | TEXT NULL | Por ejemplo, por qué se rechazó la tarjeta |
+| finished | INTEGER 0/1 | Ya terminó (pagado y ligado a la venta, o sin pagar) |
+| cancel_requested | INTEGER 0/1 | Se pidió cancelar desde el programa |
+| payment_id, card_brand, card_type, card_last_digits | TEXT NULL | Datos del pago aprobado |
 | raw_response | TEXT NULL | Último JSON recibido, para depurar |
 | created_at / updated_at | TEXT | |
 

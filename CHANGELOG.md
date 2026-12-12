@@ -4,6 +4,9 @@ Notas de cada versión en español sencillo.
 
 ## 0.5.0 (sin publicar)
 
+- **Cobro con tarjeta (Mercado Pago).** En Vender hay un botón **Tarjeta**: manda el total a la terminal, el cliente paga ahí y la venta se cierra sola cuando sale aprobado. Si la tarjeta se rechaza o el cliente se arrepiente, se puede cancelar desde el programa y la venta sigue abierta. Sin internet, se cobra directo en la terminal y se marca como **Tarjeta (manual)**.
+- Configuración, **Mercado Pago**: cada computadora pone su propia credencial de Mercado Pago y elige su terminal. También se puede probar sin terminal.
+- Caja, corte y Reportes muestran aparte lo que se cobró con tarjeta (no entra en el efectivo que debe haber en la caja). En "Ventas de hoy" se ve con qué tarjeta se pagó.
 - Escanear: al ver una hoja en grande, "Girar a la izquierda" y "Girar a la derecha" giran la hoja al instante (antes tardaba unos segundos).
 - Impresiones, Caja, Reportes y Configuración son un poco más anchas, y el botón "Regresar a Por imprimir" cabe en una sola línea.
 - Escanear: arreglado el error 80000019. El programa daba la hoja por fallada antes de que el escáner terminara, y entonces el escáner se quedaba ocupado.

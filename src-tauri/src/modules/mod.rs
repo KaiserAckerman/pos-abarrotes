@@ -1,9 +1,9 @@
 //! Módulos de negocio. Cada uno vive en su carpeta y se conecta a la interfaz
-//! a través de `commands.rs`. El que falta (mercadopago) se agrega en su
-//! fase.
+//! a través de `commands.rs`.
 
 pub mod backup;
 pub mod inventory;
+pub mod mercadopago;
 pub mod printing;
 pub mod reports;
 pub mod sales;
