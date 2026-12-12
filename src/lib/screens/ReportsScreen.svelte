@@ -373,7 +373,7 @@
 
 <style>
   .reports {
-    max-width: 1100px;
+    max-width: 1200px;
     max-height: 100%;
     overflow-y: auto;
     padding: var(--space-5);

@@ -65,6 +65,28 @@ webview2-com = "0.39"
 # Para esperar al escáner sin preguntar antes su estado (D46).
 windows-future = "0.3"
 
+# En modo desarrollo (`npm run tauri dev`) las librerías de imágenes sin
+# optimizar tardan unos 6 segundos en girar una hoja escaneada; optimizadas,
+# menos de medio segundo. Solo afecta la compilación de desarrollo.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.zune-core]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.crc32fast]
+opt-level = 3
+[profile.dev.package.simd-adler32]
+opt-level = 3
+[profile.dev.package.bytemuck]
+opt-level = 3
+
 [profile.release]
 # Instalador más chico para la PC de la tienda.
 codegen-units = 1

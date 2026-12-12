@@ -493,7 +493,7 @@
 
 <style>
   .printing {
-    max-width: 1100px;
+    max-width: 1200px;
     max-height: 100%;
     overflow-y: auto;
     padding: var(--space-5);
@@ -660,7 +660,7 @@
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-gap);
-    max-width: 1060px;
+    max-width: 1160px;
     padding: var(--space-3) var(--space-4);
     box-shadow: var(--shadow-dialog);
   }
@@ -770,6 +770,8 @@
   }
   .row-actions {
     justify-content: flex-end;
-    max-width: 420px;
+  }
+  .row-actions .btn {
+    white-space: nowrap;
   }
 </style>
