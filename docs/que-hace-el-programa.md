@@ -79,7 +79,7 @@ Lista de las ventas del día con sus productos, con qué se pagó y el cambio. U
 
 ## WhatsApp
 
-WhatsApp Web dentro del mismo programa, en su propia pestaña (no hace falta abrir el navegador). La primera vez se escanea el código con el celular y después la sesión se queda. Tiene "Volver a cargar WhatsApp" por si se traba y "Ocultar aviso" para darle más espacio. Los enlaces que mandan por WhatsApp se abren en el navegador.
+WhatsApp Web dentro del mismo programa, en su propia pestaña (no hace falta abrir el navegador). La primera vez se escanea el código con el celular y después la sesión se queda. Tiene "Volver a cargar WhatsApp" por si se traba y una flechita a la derecha de las pestañas que oculta el renglón de arriba para darle más espacio. Los enlaces que mandan por WhatsApp se abren en el navegador.
 
 ## Reportes
 
