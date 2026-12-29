@@ -93,6 +93,22 @@ pub(crate) fn record(
     Ok(())
 }
 
+/// Condición SQL (sobre `products p`): a este producto ya le pusieron
+/// existencia alguna vez. Las ventas solas no cuentan: en un catálogo recién
+/// cargado todo está en 0 y el aviso "Revisar inventario" saldría en todo (D54).
+pub(super) const COUNTED_SQL: &str = "EXISTS (SELECT 1 FROM stock_movements m
+     WHERE m.product_id = p.id AND m.reason IN ('initial', 'purchase', 'adjustment'))";
+
+/// ¿Vender `qty_milli` deja la existencia abajo de cero? Es solo para el aviso
+/// "Revisar inventario" de Vender: la venta nunca se detiene (D54).
+pub fn runs_short(conn: &Connection, product_id: i64, qty_milli: i64) -> AppResult<bool> {
+    let sql = format!(
+        "SELECT p.active = 1 AND p.track_stock = 1 AND p.stock_milli < ?2 AND {COUNTED_SQL}
+         FROM products p WHERE p.id = ?1"
+    );
+    Ok(conn.query_row(&sql, params![product_id, qty_milli], |r| r.get(0)).optional()?.unwrap_or(false))
+}
+
 /// "Llegó mercancía": suma lo que llegó a la existencia.
 pub fn receive(conn: &mut Connection, product_id: i64, qty_milli: i64) -> AppResult<ProductDetail> {
     let tx = conn.transaction()?;
@@ -252,6 +268,28 @@ mod tests {
         let h = history(&conn, id, 10).unwrap();
         assert_eq!(h.len(), 1);
         assert_consistent(&conn, id);
+    }
+
+    #[test]
+    fn runs_short_only_for_products_that_were_counted() {
+        let mut conn = open_in_memory();
+        // Recién cargado en 0: no avisa aunque se venda.
+        let new = product(&mut conn, "piece", 0);
+        assert!(!runs_short(&conn, new, 1_000).unwrap());
+        let tx = conn.transaction().unwrap();
+        record(&tx, new, -2_000, "sale", None, None).unwrap();
+        tx.commit().unwrap();
+        assert!(!runs_short(&conn, new, 1_000).unwrap());
+        // En cuanto se cuenta, ya avisa cuando no alcanza.
+        correct(&mut conn, new, 2_000, "Conteo").unwrap();
+        assert!(!runs_short(&conn, new, 2_000).unwrap());
+        assert!(runs_short(&conn, new, 3_000).unwrap());
+
+        let service: i64 = conn.query_row("SELECT id FROM products WHERE name = 'Copia'", [], |r| r.get(0)).unwrap();
+        assert!(!runs_short(&conn, service, 1_000).unwrap());
+        catalog::deactivate(&conn, new).unwrap();
+        assert!(!runs_short(&conn, new, 3_000).unwrap());
+        assert!(!runs_short(&conn, 99_999, 1_000).unwrap());
     }
 
     #[test]

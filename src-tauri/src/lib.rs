@@ -45,7 +45,23 @@ pub fn helper() -> Option<i32> {
 }
 
 pub fn run() {
-    tauri::Builder::default()
+    let mut builder = tauri::Builder::default();
+    // Una sola ventana (D54): si el programa ya está abierto (por ejemplo,
+    // porque abrió solo al encender la computadora), abrirlo otra vez trae esa
+    // ventana al frente. Dos programas a la vez se pisarían la venta en curso.
+    // Debe ser el primer plugin. En desarrollo no, para poder usar
+    // `tauri dev` con el programa instalado abierto.
+    if !tauri::is_dev() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }));
+    }
+    builder
+        .plugin(tauri_plugin_autostart::Builder::new().build())
         // Actualizaciones firmadas (D31). Solo se usan desde Rust: la interfaz
         // no tiene permiso para los comandos del plugin.
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -106,6 +122,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::startup_problem,
             commands::app_status,
+            commands::autostart_status,
+            commands::autostart_set,
             commands::current_sale,
             commands::sale_add_barcode,
             commands::sale_add_product,

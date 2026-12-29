@@ -54,6 +54,8 @@ Bitácora de todo cambio de inventario. `products.stock_milli` es la suma de est
 
 Movimientos de la etapa 1.4 (D27): "Llegó mercancía" escribe `purchase` (positivo); "Corregir existencia" escribe `adjustment` con la diferencia entre lo contado y lo que había; cancelar una venta cobrada escribe un `sale_cancel` por cada `sale` de esa venta, con la cantidad contraria. Nunca se borran ni se editan.
 
+La existencia puede quedar **negativa**: vender nunca se detiene por falta de existencia. Un producto abajo de cero sale en "Revisar inventario" solo si tiene algún movimiento `initial`, `purchase` o `adjustment` (D54).
+
 ### `cash_sessions` (caja del día / corte de caja)
 Un corte por día (D25). Solo puede haber una abierta (`closed_at` vacío): la primera venta la abre sola (con el fondo de cada día, `settings.cash.default_float_cents`) y el corte la cierra (D28). Una caja cerrada no se puede cambiar ni borrar (triggers de la migración 0005).
 | Columna | Tipo | Notas |

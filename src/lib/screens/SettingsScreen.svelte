@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
+  import AutostartPanel from "../components/AutostartPanel.svelte";
   import BackupPanel from "../components/BackupPanel.svelte";
   import UpdatePanel from "../components/UpdatePanel.svelte";
   import MercadoPagoPanel from "../components/MercadoPagoPanel.svelte";
@@ -73,6 +74,8 @@
       <dt class="label">Archivo de la base de datos</dt>
       <dd class="path">{status.dbPath}</dd>
     </dl>
+
+    <AutostartPanel />
 
     <UpdatePanel currentVersion={status.version} />
 

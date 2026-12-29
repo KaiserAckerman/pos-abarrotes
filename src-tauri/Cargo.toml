@@ -1,6 +1,6 @@
 [package]
 name = "pos-abarrotes"
-version = "1.0.1"
+version = "1.1.0"
 description = "Punto de venta de escritorio, offline-first"
 license = "MIT"
 edition = "2021"
@@ -35,6 +35,10 @@ tauri-plugin-updater = "2.14.1"
 # Abrir archivos con su programa y enlaces en el navegador, solo desde Rust
 # (la interfaz no tiene permiso para sus comandos).
 tauri-plugin-opener = "2"
+# "Abrir al encender la computadora" y una sola ventana del programa (D54).
+# También solo desde Rust.
+tauri-plugin-autostart = "2.7"
+tauri-plugin-single-instance = "2.5"
 # Abrir los .zip de "Descargar todo" de WhatsApp (ya venía con calamine).
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # "Descargar en Excel" de Reportes (D45): escribe .xlsx sin necesitar Excel.

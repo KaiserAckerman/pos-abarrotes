@@ -2,6 +2,13 @@
 
 Notas de cada versión en español sencillo.
 
+## 1.1.0 (2026-12-28)
+
+- Configuración: interruptor **Abrir al encender la computadora**. Encendido, el programa se abre solo al entrar a Windows. Empieza apagado y se elige en cada computadora.
+- Vender: si se vende más de lo que hay registrado de un producto, su renglón dice **Revisar inventario**. Solo avisa: la venta sigue y se cobra igual. No sale en productos a los que nunca se les ha puesto existencia.
+- Productos: botón **Revisar inventario** con los productos que quedaron abajo de cero, para contarlos y tocar "Corregir existencia".
+- Si el programa ya está abierto y se vuelve a abrir, se muestra la ventana que ya estaba en lugar de abrir otra.
+
 ## 1.0.1 (2026-12-12)
 
 - WhatsApp: el aviso de arriba ahora se oculta con la flechita que sale a la derecha de las pestañas (solo en WhatsApp). Se quita todo ese renglón y WhatsApp usa el espacio; la misma flechita lo regresa. El programa se acuerda de la elección. Ya no está el botón "Ocultar aviso".

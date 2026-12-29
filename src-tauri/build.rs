@@ -6,6 +6,8 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "startup_problem",
             "app_status",
+            "autostart_status",
+            "autostart_set",
             "current_sale",
             "sale_add_barcode",
             "sale_add_product",

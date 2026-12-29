@@ -58,6 +58,21 @@ export function getAppStatus(): Promise<AppStatus> {
   return invoke<AppStatus>("app_status");
 }
 
+/** "Abrir al encender la computadora" (lo lleva Windows, no la base). */
+export interface AutostartStatus {
+  /** false en modo desarrollo. */
+  available: boolean;
+  enabled: boolean;
+}
+
+export function autostartStatus(): Promise<AutostartStatus> {
+  return invoke<AutostartStatus>("autostart_status");
+}
+
+export function autostartSet(on: boolean): Promise<AutostartStatus> {
+  return invoke<AutostartStatus>("autostart_set", { on });
+}
+
 /** Un renglón de la venta en curso. */
 export interface SaleLine {
   lineId: number;
@@ -78,6 +93,8 @@ export interface SaleView {
   canUndoRemove: boolean;
   /** La venta se recuperó al abrir el programa (había quedado a medias). */
   recovered: boolean;
+  /** Renglones con más de lo que hay registrado: "Revisar inventario". */
+  checkStockLineIds: number[];
 }
 
 export interface ScanResult {
@@ -178,6 +195,8 @@ export interface ProductDetail {
   minStockMilli: number | null;
   trackStock: boolean;
   quickButton: boolean;
+  /** Se vendió más de lo que había registrado. */
+  checkStock: boolean;
 }
 
 /** Lo que se captura en el formulario. Rust revisa y limpia todo. */
@@ -200,11 +219,15 @@ export interface ProductList {
   total: number;
   /** Cuántos de todo el catálogo están en su mínimo o abajo. */
   lowCount: number;
+  /** Cuántos de todo el catálogo quedaron abajo de cero. */
+  checkStockCount: number;
 }
 
-/** Con `onlyLow`, solo los que se están acabando. */
-export function catalogList(query: string, onlyLow = false): Promise<ProductList> {
-  return invoke<ProductList>("catalog_list", { query, onlyLow });
+/** Todos, "Se están acabando" o "Revisar inventario". */
+export type ListFilter = "all" | "low" | "checkStock";
+
+export function catalogList(query: string, filter: ListFilter = "all"): Promise<ProductList> {
+  return invoke<ProductList>("catalog_list", { query, filter });
 }
 
 export function catalogFindBarcode(barcode: string): Promise<ProductDetail | null> {

@@ -1,6 +1,7 @@
 <script lang="ts">
   // Pantalla Productos (etapa 1.3): buscar, alta, edición y "Alta rápida".
   // Etapa 1.4: filtro "Se están acabando" (en su mínimo o abajo).
+  // Filtro "Revisar inventario" (D54): se vendió más de lo que había registrado.
   // Etapa 1.6: "Cargar desde Excel" (ImportPanel).
   // Con el lector: si el código ya existe se abre para editarlo; si no, se
   // abre el alta con el código ya puesto.
@@ -13,6 +14,7 @@
     catalogFindBarcode,
     catalogList,
     type Category,
+    type ListFilter,
     type ProductDetail,
     type ProductList,
   } from "../api";
@@ -31,9 +33,9 @@
 
   let input = $state<HTMLInputElement>();
   let query = $state("");
-  let list = $state<ProductList>({ products: [], total: 0, lowCount: 0 });
-  /** Solo los que se están acabando (en su mínimo o abajo). */
-  let onlyLow = $state(false);
+  let list = $state<ProductList>({ products: [], total: 0, lowCount: 0, checkStockCount: 0 });
+  /** Todos, los que se están acabando o los de "Revisar inventario". */
+  let filter = $state<ListFilter>("all");
   let categories = $state<Category[]>([]);
   let error = $state<string | null>(null);
   let message = $state<string | null>(null);
@@ -49,7 +51,7 @@
 
   async function refresh() {
     try {
-      list = await catalogList(isCode ? "" : query, onlyLow);
+      list = await catalogList(isCode ? "" : query, filter);
       error = null;
     } catch (e) {
       error = String(e);
@@ -61,12 +63,12 @@
   let seq = 0;
   $effect(() => {
     const text = query;
-    const low = onlyLow;
+    const only = filter;
     if (/^\d+$/.test(text.trim())) return;
     const mine = ++seq;
     const timer = setTimeout(async () => {
       try {
-        const found = await catalogList(text, low);
+        const found = await catalogList(text, only);
         if (mine === seq) list = found;
       } catch (e) {
         if (mine === seq) error = String(e);
@@ -202,14 +204,36 @@
     </form>
     <div class="tip-row">
       <p class="label tip">
-        Escanea un código para editarlo. Si no está registrado, se abre el alta con el código ya puesto.
+        {#if filter === "checkStock"}
+          <strong>Revisar inventario:</strong> se vendieron más de los que había registrados. Cuéntalos, toca "Editar"
+          y luego "Corregir existencia".
+        {:else if filter === "low"}
+          <strong>Se están acabando:</strong> llegaron a la cantidad en la que pediste que se avisara.
+        {:else}
+          Escanea un código para editarlo. Si no está registrado, se abre el alta con el código ya puesto.
+        {/if}
       </p>
-      {#if list.lowCount > 0 || onlyLow}
-        <button class="btn low-filter" class:selected={onlyLow} aria-pressed={onlyLow} onclick={() => (onlyLow = !onlyLow)}>
-          <Icon name={onlyLow ? "check" : "warning"} />
-          {onlyLow ? "Ver todos los productos" : `Se están acabando (${list.lowCount})`}
-        </button>
-      {/if}
+      <div class="filters">
+        {#if filter !== "all"}
+          <button class="btn low-filter selected" onclick={() => (filter = "all")}>
+            <Icon name="arrow-left" />
+            Ver todos los productos
+          </button>
+        {:else}
+          {#if list.checkStockCount > 0}
+            <button class="btn low-filter" onclick={() => (filter = "checkStock")}>
+              <Icon name="warning" />
+              Revisar inventario ({list.checkStockCount})
+            </button>
+          {/if}
+          {#if list.lowCount > 0}
+            <button class="btn low-filter" onclick={() => (filter = "low")}>
+              <Icon name="warning" />
+              Se están acabando ({list.lowCount})
+            </button>
+          {/if}
+        {/if}
+      </div>
     </div>
 
     {#if message}
@@ -235,7 +259,9 @@
       <p class="empty">Presiona Enter para buscar el código {query.trim()}.</p>
     {:else if list.products.length === 0}
       <p class="empty">
-        {#if onlyLow}
+        {#if filter === "checkStock"}
+          No hay productos por revisar{query.trim() ? ` con "${query.trim()}"` : ""}.
+        {:else if filter === "low"}
           No hay productos que se estén acabando{query.trim() ? ` con "${query.trim()}"` : ""}.
         {:else}
           {query.trim() ? `No hay productos con "${query.trim()}".` : "Todavía no hay productos."}<br />
@@ -264,7 +290,7 @@
             <span class="price right" class:zero={p.priceCents === 0}>
               {p.priceCents === 0 ? "Sin precio" : formatCents(p.priceCents)}
             </span>
-            <span class="right" class:low={isLow(p)}>{stockText(p)}</span>
+            <span class="right" class:low={isLow(p) || p.checkStock}>{stockText(p)}</span>
             <button class="btn edit" onclick={() => openForm(p)}>
               <Icon name="pencil-simple" />
               Editar
@@ -345,6 +371,11 @@
   }
   .tip {
     margin: 0;
+  }
+  .filters {
+    display: flex;
+    flex: none;
+    gap: var(--space-3);
   }
   .low-filter {
     flex: none;
