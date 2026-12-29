@@ -47,6 +47,19 @@ pub struct ProductDetail {
     pub min_stock_milli: Option<i64>,
     pub track_stock: bool,
     pub quick_button: bool,
+    /// Se vendió más de lo que había registrado: "Revisar inventario" (D54).
+    pub check_stock: bool,
+}
+
+/// Qué productos muestra la lista.
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum ListFilter {
+    All,
+    /// "Se están acabando" (1.4).
+    Low,
+    /// "Revisar inventario" (D54).
+    CheckStock,
 }
 
 /// Lo que captura el formulario de alta o edición.
@@ -74,6 +87,8 @@ pub struct ProductList {
     pub total: usize,
     /// Cuántos productos de todo el catálogo están en su mínimo o abajo.
     pub low_count: usize,
+    /// Cuántos de todo el catálogo quedaron abajo de cero (D54).
+    pub check_stock_count: usize,
 }
 
 impl ProductDetail {
@@ -83,9 +98,15 @@ impl ProductDetail {
     }
 }
 
-const DETAIL_SELECT: &str = "SELECT p.id, p.barcode, p.name, p.category_id, c.name, c.color, p.price_cents,
-        p.cost_cents, p.unit, p.stock_milli, p.min_stock_milli, p.track_stock, p.quick_button
-     FROM products p LEFT JOIN categories c ON c.id = p.category_id";
+fn detail_select() -> String {
+    format!(
+        "SELECT p.id, p.barcode, p.name, p.category_id, c.name, c.color, p.price_cents,
+        p.cost_cents, p.unit, p.stock_milli, p.min_stock_milli, p.track_stock, p.quick_button,
+        p.track_stock = 1 AND p.stock_milli < 0 AND {}
+     FROM products p LEFT JOIN categories c ON c.id = p.category_id",
+        super::stock::COUNTED_SQL
+    )
+}
 
 fn detail_from_row(r: &Row) -> rusqlite::Result<ProductDetail> {
     Ok(ProductDetail {
@@ -102,6 +123,7 @@ fn detail_from_row(r: &Row) -> rusqlite::Result<ProductDetail> {
         min_stock_milli: r.get(10)?,
         track_stock: r.get(11)?,
         quick_button: r.get(12)?,
+        check_stock: r.get(13)?,
     })
 }
 
@@ -117,7 +139,7 @@ pub fn categories(conn: &Connection) -> AppResult<Vec<Category>> {
 
 /// Un producto activo por id.
 pub fn get(conn: &Connection, id: i64) -> AppResult<Option<ProductDetail>> {
-    let sql = format!("{DETAIL_SELECT} WHERE p.id = ?1 AND p.active = 1");
+    let sql = format!("{} WHERE p.id = ?1 AND p.active = 1", detail_select());
     Ok(conn.query_row(&sql, [id], detail_from_row).optional()?)
 }
 
@@ -125,19 +147,25 @@ pub fn get(conn: &Connection, id: i64) -> AppResult<Option<ProductDetail>> {
 ///
 /// Sin texto, todos por nombre. Con texto, igual que la búsqueda de Vender:
 /// cada palabra en el nombre sin importar acentos, o parte del código.
-/// Con `only_low`, solo los que se están acabando (etapa 1.4).
-pub fn list(conn: &Connection, query: &str, only_low: bool, limit: usize) -> AppResult<ProductList> {
+/// `filter` deja solo los que se están acabando (1.4) o los de "Revisar
+/// inventario" (D54); los dos conteos son siempre de todo el catálogo.
+pub fn list(conn: &Connection, query: &str, filter: ListFilter, limit: usize) -> AppResult<ProductList> {
     let query = normalize(query.trim());
     let words: Vec<&str> = query.split_whitespace().collect();
-    let sql = format!("{DETAIL_SELECT} WHERE p.active = 1 ORDER BY p.name COLLATE NOCASE");
+    let sql = format!("{} WHERE p.active = 1 ORDER BY p.name COLLATE NOCASE", detail_select());
     let mut stmt = conn.prepare(&sql)?;
     let mut matches: Vec<(bool, ProductDetail)> = Vec::new();
-    let mut low_count = 0;
+    let (mut low_count, mut check_stock_count) = (0, 0);
     for product in stmt.query_map([], detail_from_row)? {
         let product = product?;
-        if product.is_low() {
-            low_count += 1;
-        } else if only_low {
+        low_count += usize::from(product.is_low());
+        check_stock_count += usize::from(product.check_stock);
+        let shown = match filter {
+            ListFilter::All => true,
+            ListFilter::Low => product.is_low(),
+            ListFilter::CheckStock => product.check_stock,
+        };
+        if !shown {
             continue;
         }
         if words.is_empty() {
@@ -153,14 +181,20 @@ pub fn list(conn: &Connection, query: &str, only_low: bool, limit: usize) -> App
     }
     matches.sort_by_key(|(starts, _)| !*starts);
     let total = matches.len();
-    Ok(ProductList { products: matches.into_iter().take(limit).map(|(_, p)| p).collect(), total, low_count })
+    Ok(ProductList {
+        products: matches.into_iter().take(limit).map(|(_, p)| p).collect(),
+        total,
+        low_count,
+        check_stock_count,
+    })
 }
 
 /// Productos marcados como botón rápido, por categoría y nombre.
 pub fn quick_products(conn: &Connection) -> AppResult<Vec<ProductDetail>> {
     let sql = format!(
-        "{DETAIL_SELECT} WHERE p.active = 1 AND p.quick_button = 1
-         ORDER BY c.sort_order IS NULL, c.sort_order, p.name COLLATE NOCASE"
+        "{} WHERE p.active = 1 AND p.quick_button = 1
+         ORDER BY c.sort_order IS NULL, c.sort_order, p.name COLLATE NOCASE",
+        detail_select()
     );
     let mut stmt = conn.prepare(&sql)?;
     let rows = stmt.query_map([], detail_from_row)?;
@@ -472,14 +506,40 @@ mod tests {
     }
 
     #[test]
+    fn check_stock_lists_counted_products_below_zero() {
+        let mut conn = open_in_memory();
+        let mut counted = input(Some("1"), "Contado", 100);
+        counted.initial_stock_milli = Some(1_000);
+        let counted = create(&mut conn, &counted).unwrap().id;
+        let never = create(&mut conn, &input(Some("2"), "Nunca contado", 100)).unwrap().id;
+        assert_eq!(list(&conn, "", ListFilter::All, 100).unwrap().check_stock_count, 0);
+
+        // Se venden dos de cada uno.
+        let tx = conn.transaction().unwrap();
+        for id in [counted, never] {
+            super::super::stock::record(&tx, id, -2_000, "sale", None, None).unwrap();
+        }
+        tx.commit().unwrap();
+        let found = list(&conn, "", ListFilter::CheckStock, 100).unwrap();
+        assert_eq!((found.total, found.check_stock_count), (1, 1));
+        assert_eq!(found.products[0].id, counted);
+        assert!(found.products[0].check_stock);
+        assert!(!get(&conn, never).unwrap().unwrap().check_stock);
+
+        // Al corregir la existencia sale de la lista.
+        super::super::stock::correct(&mut conn, counted, 5_000, "Conteo").unwrap();
+        assert_eq!(list(&conn, "", ListFilter::CheckStock, 100).unwrap().total, 0);
+    }
+
+    #[test]
     fn list_and_quick_products() {
         let mut conn = open_in_memory();
         super::super::demo::load(&mut conn).unwrap();
-        let all = list(&conn, "", false, 1000).unwrap();
+        let all = list(&conn, "", ListFilter::All, 1000).unwrap();
         // 32 de prueba + 4 servicios sembrados.
         assert_eq!(all.total, 36);
-        assert_eq!(list(&conn, "", false, 10).unwrap().products.len(), 10);
-        let found = list(&conn, "azucar", false, 10).unwrap();
+        assert_eq!(list(&conn, "", ListFilter::All, 10).unwrap().products.len(), 10);
+        let found = list(&conn, "azucar", ListFilter::All, 10).unwrap();
         assert_eq!(found.total, 1);
         assert_eq!(found.products[0].category_name.as_deref(), Some("Abarrotes"));
 
@@ -488,11 +548,11 @@ mod tests {
         // Se están acabando: en su mínimo o abajo.
         conn.execute("UPDATE products SET min_stock_milli = stock_milli WHERE name = 'Azúcar 1 kg'", []).unwrap();
         conn.execute("UPDATE products SET min_stock_milli = stock_milli - 1000 WHERE name LIKE 'Arroz%'", []).unwrap();
-        let low = list(&conn, "", true, 1000).unwrap();
+        let low = list(&conn, "", ListFilter::Low, 1000).unwrap();
         assert_eq!(low.total, 1);
         assert_eq!(low.low_count, 1);
         assert_eq!(low.products[0].name, "Azúcar 1 kg");
-        assert!(list(&conn, "refresco", true, 10).unwrap().products.is_empty());
+        assert!(list(&conn, "refresco", ListFilter::Low, 10).unwrap().products.is_empty());
 
         // Los servicios sembrados ya son botones rápidos.
         let quick = quick_products(&conn).unwrap();

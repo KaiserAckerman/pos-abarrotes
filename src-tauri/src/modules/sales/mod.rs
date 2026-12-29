@@ -19,10 +19,11 @@ pub mod closing;
 pub mod draft;
 pub mod history;
 
+use rusqlite::Connection;
 use serde::Serialize;
 
 use crate::error::{AppError, AppResult};
-use crate::modules::inventory::Product;
+use crate::modules::inventory::{stock, Product};
 
 /// Una unidad (pieza, kilo o servicio) en milésimas.
 pub const ONE_UNIT_MILLI: i64 = 1000;
@@ -62,6 +63,9 @@ pub struct SaleView {
     /// La venta se recuperó al abrir el programa (había quedado a medias).
     /// Se apaga con el siguiente cambio.
     pub recovered: bool,
+    /// Renglones con más de lo que hay registrado: "Revisar inventario"
+    /// (D54). Solo avisa. Lo llena `view_with_stock`; en `view` va vacío.
+    pub check_stock_line_ids: Vec<u64>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -94,7 +98,19 @@ impl CurrentSale {
             last_line_id: self.last_line_id,
             can_undo_remove: self.last_removed.is_some(),
             recovered: self.recovered,
+            check_stock_line_ids: Vec::new(),
         }
+    }
+
+    /// La venta con los avisos de inventario, según la existencia de ahora.
+    pub fn view_with_stock(&self, conn: &Connection) -> AppResult<SaleView> {
+        let mut view = self.view();
+        for line in &self.lines {
+            if stock::runs_short(conn, line.product_id, line.qty_milli)? {
+                view.check_stock_line_ids.push(line.line_id);
+            }
+        }
+        Ok(view)
     }
 
     /// Los renglones tal como están (para guardarlos o cobrarlos).
@@ -333,6 +349,31 @@ mod tests {
         let v = sale.undo_remove().unwrap();
         assert_eq!(v.lines.len(), 1);
         assert_eq!(v.total_cents, 200);
+    }
+
+    #[test]
+    fn marks_lines_that_sell_more_than_there_is() {
+        use crate::modules::inventory::{demo, find_by_barcode};
+        let mut conn = crate::db::open_in_memory();
+        demo::load(&mut conn).unwrap();
+        let p = |i: usize| find_by_barcode(&conn, demo::DEMO_PRODUCTS[i].barcode).unwrap().unwrap();
+        let (a, b) = (p(0), p(1));
+        conn.execute("UPDATE products SET stock_milli = 1000 WHERE id = ?1", [a.id]).unwrap();
+        conn.execute("UPDATE products SET stock_milli = 0 WHERE id IN (?1, ?2)", [b.id, b.id]).unwrap();
+        // Solo al primero le han puesto existencia alguna vez.
+        conn.execute("INSERT INTO stock_movements (product_id, qty_milli, reason) VALUES (?1, 1000, 'purchase')", [a.id])
+            .unwrap();
+        conn.execute("DROP TRIGGER no_delete_stock_movements", []).unwrap();
+        conn.execute("DELETE FROM stock_movements WHERE product_id = ?1", [b.id]).unwrap();
+
+        let mut sale = CurrentSale::default();
+        let id = sale.add_product(&a).unwrap().lines[0].line_id;
+        sale.add_product(&b).unwrap();
+        assert!(sale.view_with_stock(&conn).unwrap().check_stock_line_ids.is_empty());
+        sale.change_qty(id, 1).unwrap();
+        assert_eq!(sale.view_with_stock(&conn).unwrap().check_stock_line_ids, vec![id]);
+        sale.change_qty(id, -1).unwrap();
+        assert!(sale.view_with_stock(&conn).unwrap().check_stock_line_ids.is_empty());
     }
 
     #[test]

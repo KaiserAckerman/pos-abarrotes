@@ -75,6 +75,7 @@ pos-abarrotes/
 │  │  │  ├─ scanner/
 │  │  │  ├─ whatsapp/         # ventana WhatsApp Web + manejo de descargas
 │  │  │  ├─ mercadopago/
+│  │  │  ├─ autostart/        # abrir al encender la computadora (D54)
 │  │  │  ├─ backup/
 │  │  │  ├─ updates/          # buscar e instalar versiones nuevas (D31)
 │  │  │  └─ reports/
@@ -98,6 +99,7 @@ pos-abarrotes/
 | `scanner` | Escanear a PDF desde la multifuncional, una hoja a la vez: sistema de escáneres de Windows (`winrt`, crate `windows`) con WIA por PowerShell de respaldo; la lista de escáneres; el PDF se arma en Rust (D42, D46) |
 | `whatsapp` | WhatsApp Web como pestaña (segundo navegador dentro de la ventana principal, sin permisos) y sus descargas a la carpeta de impresiones (hecho, D35 y D36) |
 | `mercadopago` | Credencial y terminal de cada PC, crear órdenes en la terminal, consultar su estado y cancelar (D50; reembolsar queda para después) |
+| `autostart` | "Abrir al encender la computadora": pregunta y cambia el arranque automático de Windows (D54) |
 | `backup` | Respaldo diario, al cerrar caja, antes de migrar o cargar el catálogo y a mano; copia a la carpeta de Google Drive, retención y restaurar (D30) |
 | `updates` | Buscar versión nueva en GitHub Releases, respaldo antes de actualizar, descarga con firma revisada e instalador (D31) |
 | `reports` | Consultas agregadas para los reportes (solo lectura) y el mes de ventas inventadas del modo de prueba (`sample`, D43) |

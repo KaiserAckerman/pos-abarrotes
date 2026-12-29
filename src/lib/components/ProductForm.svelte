@@ -300,9 +300,9 @@
         <div class="field wide">
           <span class="label">Existencia (baja sola con cada venta)</span>
           <div class="stock-row">
-            <span class="readonly" class:low={isLow}>
+            <span class="readonly" class:low={isLow || current.checkStock}>
               {amount(current.stockMilli, current.unit)}
-              {#if isLow}<span class="low-tag"><Icon name="warning" size={24} />Se está acabando</span>{/if}
+              {#if current.checkStock}<span class="low-tag"><Icon name="warning" size={24} />Revisar inventario</span>{:else if isLow}<span class="low-tag"><Icon name="warning" size={24} />Se está acabando</span>{/if}
             </span>
             <button type="button" class="btn" onclick={() => ((stockMode = "receive"), (stockMessage = null))}>
               <Icon name="truck" />

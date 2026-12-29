@@ -70,6 +70,7 @@ Mientras el diálogo está abierto, el lector no agrega productos y el teclado d
 - **Cambiar el precio** pide confirmar con el precio de antes y el nuevo ("Sí, cambiar a $25.00"). **Quitar producto** pide confirmar y aclara que las ventas pasadas no cambian (D26).
 - **Botones rápidos en Vender:** franja "Productos sin código" abajo de la venta, con el nombre, el precio y la franja de color de la categoría. Tocar uno lo agrega a la venta.
 - **Inventario (D27):** al editar un producto, junto a la existencia están **Llegó mercancía** ("¿Cuántos llegaron?", suma) y **Corregir existencia** ("¿Cuántos hay de verdad?" y el motivo con botones: "Conté y no cuadraba", "Se echó a perder o caducó", "Se rompió o se perdió", "Otro motivo"). El diálogo muestra el antes y el después, y el botón dice lo que hace ("Sumar 24 piezas", "Sí, dejar en 20 piezas"). Abajo, "Movimientos recientes" con fecha, qué fue (venta, venta cancelada, llegó mercancía, corrección y su motivo) y la cantidad.
+- **Revisar inventario (D54):** en Vender, el renglón que lleva más de lo registrado muestra una marca ámbar "Revisar inventario" junto al precio; no abre ventanas, no suena y no detiene la venta. En Productos, el botón "Revisar inventario (N)" (solo si hay) filtra los que quedaron abajo de cero y dice qué hacer.
 - **Se están acabando:** si algún producto llegó a su mínimo, arriba de la lista aparece el botón ámbar **Se están acabando (N)**, que deja solo esos productos; **Ver todos los productos** regresa a la lista completa.
 
 ## Ventas de hoy (cancelar una venta cobrada)

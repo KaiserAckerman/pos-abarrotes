@@ -23,6 +23,7 @@ Lista para dejar el programa funcionando en la PC de la tienda, en orden. Se pue
 - [ ] En la PC de la tienda, abrir la página de Releases del repositorio (enlace en el README) y bajar el archivo que termina en `-setup.exe`.
 - [ ] Abrirlo. La primera vez Windows SmartScreen avisa que no reconoce el programa: **Más información → Ejecutar de todas formas**. No pide permisos de administrador.
 - [ ] Revisar que el programa abre en **Vender** y que Configuración dice la versión correcta.
+- [ ] **Configuración → Abrir al encender la computadora:** encenderlo, reiniciar la PC y ver que el programa abre solo.
 - [ ] Dejar el programa a la mano: acceso directo en el escritorio o anclado a la barra de tareas.
 
 ## 4. Dejar listos los datos

@@ -39,7 +39,7 @@ Lista de las ventas del día con sus productos, con qué se pagó y el cambio. U
 - Lista con búsqueda por nombre o escaneando el código. Si el código no está registrado, se abre el alta con el código ya puesto.
 - **Nuevo producto**: código, nombre, precio, costo (opcional), existencia, aviso cuando queden pocos, si se vende por pieza, por kilo o es un servicio, y su categoría.
 - Cambiar el precio o quitar un producto pide confirmación. Quitar no lo borra: deja de aparecer, pero sus ventas pasadas se quedan.
-- **Inventario**: "Llegó mercancía" suma piezas; "Corregir existencia" pone lo que se contó y guarda la diferencia con su motivo. El filtro "Se están acabando" muestra lo que hay que pedir.
+- **Inventario**: "Llegó mercancía" suma piezas; "Corregir existencia" pone lo que se contó y guarda la diferencia con su motivo. El filtro "Se están acabando" muestra lo que hay que pedir, y "Revisar inventario" lo que se vendió sin tener existencia registrada (la venta nunca se detiene por eso; en Vender solo sale una marca en el renglón).
 - **Cargar desde Excel**: carga el catálogo completo desde un archivo de Excel o CSV. Primero muestra qué va a pasar (nuevos, los que ya estaban y renglones con problemas) sin guardar nada; al confirmar hace un respaldo y carga. Tiene "Descargar plantilla" con las columnas correctas.
 
 ![Nuevo producto](img/producto-nuevo.png)
@@ -103,5 +103,7 @@ WhatsApp Web dentro del mismo programa, en su propia pestaña (no hace falta abr
 - **Actualizaciones**: al abrir, si hay versión nueva, se instala sola (nunca a media venta y siempre con respaldo antes). Con el programa abierto solo avisa, y está el botón "Buscar actualizaciones".
 - **Mercado Pago**: cada computadora pone su propia credencial y elige su terminal; también se puede probar sin terminal.
 - **Productos de prueba** y **Modo de prueba**: para practicar y ver los reportes con datos inventados, sin tocar los datos reales.
+
+**Abrir al encender la computadora** es un interruptor: encendido, el programa se abre solo al entrar a Windows.
 
 No hay contraseña ni PIN para entrar a Configuración: las acciones delicadas (restaurar, cambiar precios, cancelar ventas, corte de caja) piden confirmación.

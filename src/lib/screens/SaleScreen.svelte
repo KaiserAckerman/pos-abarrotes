@@ -51,6 +51,7 @@
     lastLineId: null,
     canUndoRemove: false,
     recovered: false,
+    checkStockLineIds: [],
   };
 
   let input = $state<HTMLInputElement>();
@@ -398,7 +399,12 @@
           <li class="line" class:recent={line.lineId === sale.lastLineId}>
             <div class="what">
               <span class="name">{line.name}</span>
-              <span class="label">{formatCents(line.unitPriceCents)} {line.unit === "kg" ? "el kilo" : "cada uno"}</span>
+              <div class="under">
+                <span class="label">{formatCents(line.unitPriceCents)} {line.unit === "kg" ? "el kilo" : "cada uno"}</span>
+                {#if sale.checkStockLineIds.includes(line.lineId)}
+                  <span class="check-stock"><Icon name="warning" size={24} />Revisar inventario</span>
+                {/if}
+              </div>
             </div>
             {#if line.unit === "kg"}
               <button class="btn weigh" aria-label="Cambiar el peso de {line.name}" onclick={() => (clearInput(), (weighing = line))}>
@@ -756,6 +762,28 @@
   .name {
     font-size: var(--text-item);
     font-weight: var(--weight-semibold);
+  }
+  /* Precio y aviso en el mismo renglón, para que la lista no brinque */
+  .under {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 var(--space-3);
+  }
+  /* Hay menos registrados que los que se venden: solo avisa (D54) */
+  .check-stock {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0 var(--space-2);
+    border: 1px solid var(--color-warning-border);
+    border-radius: var(--radius-control);
+    background: var(--color-warning-bg);
+    color: var(--color-warning-ink);
+    font-size: var(--text-label);
+  }
+  .check-stock :global(.icon) {
+    color: var(--color-warning-icon);
   }
   .amount {
     font-size: var(--text-item);

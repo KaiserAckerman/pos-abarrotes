@@ -10,6 +10,8 @@
     "core:webview:allow-print",
     "allow-startup-problem",
     "allow-app-status",
+    "allow-autostart-status",
+    "allow-autostart-set",
     "allow-current-sale",
     "allow-sale-add-barcode",
     "allow-sale-add-product",

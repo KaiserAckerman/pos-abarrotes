@@ -691,7 +691,7 @@ mod tests {
         assert_eq!(super::super::count_active(&conn).unwrap(), before + 3);
         let jabon = super::super::find_by_barcode(&conn, "201001").unwrap().unwrap();
         assert_eq!((jabon.price_cents, jabon.stock_milli), (1850, 24_000));
-        let frijol = catalog::list(&conn, "frijol", false, 5).unwrap().products.remove(0);
+        let frijol = catalog::list(&conn, "frijol", catalog::ListFilter::All, 5).unwrap().products.remove(0);
         assert_eq!((frijol.unit.as_str(), frijol.stock_milli), ("kg", 10_500));
         assert_eq!(frijol.category_name.as_deref(), Some("Abarrotes"));
         let note: String = conn
@@ -700,7 +700,7 @@ mod tests {
             })
             .unwrap();
         assert_eq!(note, STOCK_NOTE);
-        let engargolado = catalog::list(&conn, "engargolado", false, 5).unwrap().products.remove(0);
+        let engargolado = catalog::list(&conn, "engargolado", catalog::ListFilter::All, 5).unwrap().products.remove(0);
         assert!(!engargolado.track_stock);
     }
 
@@ -747,7 +747,7 @@ mod tests {
         assert_eq!(after.price_cents, 9990);
         assert_eq!(after.stock_milli, before.stock_milli);
         assert_eq!(after.name, format!("{} nuevo", demo.name));
-        let copia = catalog::list(&conn, "copia", false, 5).unwrap().products.remove(0);
+        let copia = catalog::list(&conn, "copia", catalog::ListFilter::All, 5).unwrap().products.remove(0);
         assert_eq!((copia.price_cents, copia.unit.as_str(), copia.quick_button), (150, "service", true));
     }
 
