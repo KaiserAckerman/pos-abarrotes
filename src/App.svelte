@@ -44,12 +44,15 @@
   let startup = $state<"checking" | "ok" | StartupInfo>("checking");
   /** Código no registrado que se manda de Vender a Productos para darlo de alta. */
   let registerBarcode = $state("");
+  /** Productos abre directo en Etiquetas (botón de Reportes). */
+  let openTags = $state(false);
 
   /** Archivos que llegaron de WhatsApp mientras se veía otra pestaña. */
   let newPrints = $state(0);
 
   function go(screen: ScreenId) {
     registerBarcode = "";
+    openTags = false;
     current = screen;
     if (screen === "printing") newPrints = 0;
     if (screen === "settings") refreshStatus();
@@ -249,7 +252,7 @@
         }}
       />
     {:else if current === "products"}
-      <ProductsScreen initialBarcode={registerBarcode} onBackToSale={() => go("sale")} />
+      <ProductsScreen initialBarcode={registerBarcode} {openTags} onBackToSale={() => go("sale")} />
     {:else if current === "cash"}
       <CashScreen onChange={refreshStatus} />
     {:else if current === "printing"}
@@ -257,7 +260,7 @@
     {:else if current === "whatsapp"}
       <WhatsAppScreen />
     {:else if current === "reports"}
-      <ReportsScreen />
+      <ReportsScreen onManageTags={() => (go("products"), (openTags = true))} />
     {:else if current === "settings"}
       <SettingsScreen {status} onChange={refreshStatus} />
     {/if}

@@ -3,12 +3,14 @@
   // Etapa 1.4: filtro "Se están acabando" (en su mínimo o abajo).
   // Filtro "Revisar inventario" (D54): se vendió más de lo que había registrado.
   // Etapa 1.6: "Cargar desde Excel" (ImportPanel).
+  // "Etiquetas" (D56): grupos para ver ventas en Reportes (TagsPanel).
   // Con el lector: si el código ya existe se abre para editarlo; si no, se
   // abre el alta con el código ya puesto.
   import { onMount } from "svelte";
   import Icon from "../components/Icon.svelte";
   import ProductForm from "../components/ProductForm.svelte";
   import ImportPanel from "../components/ImportPanel.svelte";
+  import TagsPanel from "../components/TagsPanel.svelte";
   import {
     catalogCategories,
     catalogFindBarcode,
@@ -24,10 +26,13 @@
 
   let {
     initialBarcode = "",
+    openTags = false,
     onBackToSale,
   }: {
     /** Código no registrado que llegó desde Vender ("Dar de alta"). */
     initialBarcode?: string;
+    /** Abre directo en Etiquetas (desde Reportes). */
+    openTags?: boolean;
     onBackToSale: () => void;
   } = $props();
 
@@ -46,6 +51,9 @@
   let editing = $state<{ product: ProductDetail | null; barcode: string } | null>(null);
   /** Pantalla de "Cargar desde Excel" abierta. */
   let importing = $state(false);
+  /** Pantalla de Etiquetas abierta. */
+  // svelte-ignore state_referenced_locally
+  let tagging = $state(openTags);
 
   let isCode = $derived(/^\d+$/.test(query.trim()));
 
@@ -159,6 +167,8 @@
 <section class="card products">
   {#if importing}
     <ImportPanel onDone={imported} onClose={() => ((importing = false), closeForm())} />
+  {:else if tagging}
+    <TagsPanel onClose={() => ((tagging = false), closeForm())} />
   {:else if editing}
     <ProductForm
       product={editing.product}
@@ -172,6 +182,10 @@
     <header class="top">
       <h1>Productos</h1>
       <div class="top-actions">
+        <button class="btn" onclick={() => ((message = null), (error = null), (tagging = true))}>
+          <Icon name="tag" />
+          Etiquetas
+        </button>
         <button class="btn" onclick={() => ((message = null), (error = null), (importing = true))}>
           <Icon name="file-xls" />
           Cargar desde Excel
@@ -284,6 +298,9 @@
               <span class="label cat">
                 {#if p.categoryColor}<span class="dot" style:background={p.categoryColor}></span>{/if}
                 {p.categoryName ?? "Sin categoría"}{p.quickButton ? ", botón rápido" : ""}
+                {#if p.tags.length > 0}
+                  <span class="tags"><Icon name="tag" size={18} />{p.tags.map((t) => t.name).join(", ")}</span>
+                {/if}
               </span>
             </div>
             <span class="code">{p.barcode ?? "Sin código"}</span>
@@ -448,6 +465,12 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
+  }
+  .tags {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    margin-left: var(--space-2);
   }
   .dot {
     width: 12px;

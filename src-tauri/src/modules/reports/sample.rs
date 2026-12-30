@@ -14,7 +14,7 @@
 use rusqlite::{params, Connection};
 
 use crate::error::AppResult;
-use crate::modules::inventory::demo;
+use crate::modules::inventory::{demo, tags};
 
 /// Días completos hacia atrás (además de hoy, que va hasta la hora actual).
 pub const DAYS: i64 = 30;
@@ -37,6 +37,16 @@ const PRODUCT_WEIGHTS: [u32; 32] = [
 
 /// Productos que se dejan sin costo (para probar "sin costo capturado").
 const NO_COST: [usize; 4] = [4, 15, 24, 31];
+
+/// Etiquetas de ejemplo (D56) y los productos que las llevan (posición en
+/// `demo::DEMO_PRODUCTS`). El refresco de cola lleva dos, a propósito.
+const TAGS: [(&str, &[usize]); 5] = [
+    ("Refrescos", &[0, 1]),
+    ("Bebidas frías", &[0, 1, 2, 3, 4, 6]),
+    ("Botanas", &[22, 23]),
+    ("Dulces sueltos", &[20, 21, 24]),
+    ("Útiles escolares", &[25, 26, 27, 28, 29, 30, 31]),
+];
 
 const CANCEL_REASONS: [&str; 2] = ["Me equivoqué al cobrar", "El cliente regresó los productos"];
 
@@ -105,6 +115,11 @@ pub fn fill(conn: &mut Connection) -> AppResult<()> {
         };
         tx.execute("UPDATE products SET cost_cents = ?2 WHERE id = ?1", params![id, cost])?;
         products.push((id, p.name, p.price_cents));
+    }
+
+    for (name, items) in TAGS {
+        let ids: Vec<i64> = items.iter().map(|i| products[*i].0).collect();
+        tags::create_sample(&tx, name, &ids)?;
     }
 
     let (today, now_minutes): (String, u32) = tx.query_row(

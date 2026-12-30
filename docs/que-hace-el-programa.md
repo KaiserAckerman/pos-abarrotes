@@ -38,6 +38,7 @@ Lista de las ventas del día con sus productos, con qué se pagó y el cambio. U
 
 - Lista con búsqueda por nombre o escaneando el código. Si el código no está registrado, se abre el alta con el código ya puesto.
 - **Nuevo producto**: código, nombre, precio, costo (opcional), existencia, aviso cuando queden pocos, si se vende por pieza, por kilo o es un servicio, y su categoría.
+- **Etiquetas**: grupos como "Refrescos" o "Coca-Cola" para ver en Reportes cuánto se vende de cada uno. Un producto puede llevar varias, y se ponen a muchos productos de una vez.
 - Cambiar el precio o quitar un producto pide confirmación. Quitar no lo borra: deja de aparecer, pero sus ventas pasadas se quedan.
 - **Inventario**: "Llegó mercancía" suma piezas; "Corregir existencia" pone lo que se contó y guarda la diferencia con su motivo. El filtro "Se están acabando" muestra lo que hay que pedir, y "Revisar inventario" lo que se vendió sin tener existencia registrada (la venta nunca se detiene por eso; en Vender solo sale una marca en el renglón).
 - **Cargar desde Excel**: carga el catálogo completo desde un archivo de Excel o CSV. Primero muestra qué va a pasar (nuevos, los que ya estaban y renglones con problemas) sin guardar nada; al confirmar hace un respaldo y carga. Tiene "Descargar plantilla" con las columnas correctas.
@@ -89,7 +90,8 @@ WhatsApp Web dentro del mismo programa, en su propia pestaña (no hace falta abr
 - **Ventas**: total vendido, número de ventas, promedio por venta y por día, efectivo y tarjeta, ventas canceladas, comparación con el periodo anterior y gráficas por día y por hora ("Ver como tabla" para leer los números exactos).
 - **Productos**: lo que más se vende (por dinero o por cantidad), ventas por categoría y una **ganancia aproximada** con el costo de los productos que lo tienen.
 - **Cortes de caja**: los cortes de cualquier fecha, cuántos cuadraron y en cuántos faltó o sobró.
-- **Descargar en Excel**: un archivo con resumen, ventas por día, cada venta, productos y cortes.
+- **Etiquetas**: cuánto dinero y cuántas piezas se vendieron de cada etiqueta y, al tocarla, de qué productos.
+- **Descargar en Excel**: un archivo con resumen, ventas por día, cada venta, productos, etiquetas y cortes.
 
 | Productos | Cortes de caja |
 |---|---|

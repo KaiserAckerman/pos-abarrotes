@@ -4,6 +4,7 @@ pub mod catalog;
 pub mod demo;
 pub mod import;
 pub mod stock;
+pub mod tags;
 
 use rusqlite::{Connection, OptionalExtension, Row};
 use serde::Serialize;
@@ -65,6 +66,13 @@ fn normalize(text: &str) -> String {
             other => other,
         })
         .collect()
+}
+
+/// ¿El producto coincide con lo que se escribió? Cada palabra (ya normalizada)
+/// en el nombre, o una sola que sea parte del código. Sin palabras, sí.
+fn matches_words(words: &[&str], name: &str, barcode: Option<&str>) -> bool {
+    let name = normalize(name);
+    words.iter().all(|w| name.contains(w)) || (words.len() == 1 && barcode.is_some_and(|b| b.contains(words[0])))
 }
 
 /// Busca productos activos por nombre o por parte del código.

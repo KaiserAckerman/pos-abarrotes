@@ -542,6 +542,7 @@ pub fn run(conn: &mut Connection, file_name: &str, bytes: &[u8], commit: bool) -
                         min_stock_milli: row.min_stock_milli,
                         quick_button: false,
                         initial_stock_milli: row.stock_milli,
+                        tag_ids: None,
                     };
                     catalog::create_in(&sp, &input, STOCK_NOTE)?;
                     Ok((created_category, None))
@@ -558,6 +559,7 @@ pub fn run(conn: &mut Connection, file_name: &str, bytes: &[u8], commit: bool) -
                         min_stock_milli: row.min_stock_milli.or(old.min_stock_milli),
                         quick_button: old.quick_button,
                         initial_stock_milli: None,
+                        tag_ids: None,
                     };
                     catalog::update_in(&sp, id, &input)?;
                     Ok((created_category, Some(old.stock_milli)))

@@ -197,6 +197,8 @@ export interface ProductDetail {
   quickButton: boolean;
   /** Se vendió más de lo que había registrado. */
   checkStock: boolean;
+  /** Etiquetas que lleva, por nombre. */
+  tags: Tag[];
 }
 
 /** Lo que se captura en el formulario. Rust revisa y limpia todo. */
@@ -211,6 +213,8 @@ export interface ProductInput {
   quickButton: boolean;
   /** Solo al dar de alta. */
   initialStockMilli: number | null;
+  /** Etiquetas con las que se queda. */
+  tagIds: number[];
 }
 
 export interface ProductList {
@@ -248,6 +252,51 @@ export function catalogUpdate(id: number, product: ProductInput): Promise<Produc
 
 export function catalogDeactivate(id: number): Promise<void> {
   return invoke<void>("catalog_deactivate", { id });
+}
+
+// ---- Etiquetas (D56) ----
+
+export interface Tag {
+  id: number;
+  name: string;
+}
+
+export interface TagSummary extends Tag {
+  /** Productos del catálogo que la llevan. */
+  productCount: number;
+}
+
+/** `exists`: no se guardó, ya hay una igual (`same`) o muy parecida. */
+export type SaveTag = { result: "saved"; tag: Tag } | { result: "exists"; tag: Tag; same: boolean };
+
+export interface TagProduct {
+  id: number;
+  name: string;
+  barcode: string | null;
+  categoryName: string | null;
+  tagged: boolean;
+}
+
+export function tagList(): Promise<TagSummary[]> {
+  return invoke<TagSummary[]>("tag_list");
+}
+
+/** Crea una etiqueta (`id` null) o le cambia el nombre. `force` acepta una parecida a otra. */
+export function tagSave(id: number | null, name: string, force: boolean): Promise<SaveTag> {
+  return invoke<SaveTag>("tag_save", { id, name, force });
+}
+
+export function tagRemove(id: number): Promise<void> {
+  return invoke<void>("tag_remove", { id });
+}
+
+/** Todos los productos que coinciden, y si llevan la etiqueta. */
+export function tagProducts(tagId: number, query: string): Promise<TagProduct[]> {
+  return invoke<TagProduct[]>("tag_products", { tagId, query });
+}
+
+export function tagSetProducts(tagId: number, add: number[], remove: number[]): Promise<void> {
+  return invoke<void>("tag_set_products", { tagId, add, remove });
 }
 
 export function getQuickProducts(): Promise<ProductDetail[]> {
@@ -845,6 +894,32 @@ export interface ProductsReport {
 /** Productos más vendidos, por categoría y ganancia aproximada de un periodo. */
 export function reportProducts(from: string, to: string): Promise<ProductsReport> {
   return invoke<ProductsReport>("report_products", { from, to });
+}
+
+export interface TagRow extends Tag {
+  totalCents: number;
+  pieceMilli: number;
+  kgMilli: number;
+  serviceMilli: number;
+  saleCount: number;
+}
+
+export interface TagsReport {
+  /** Todas las etiquetas, de más a menos vendido. */
+  tags: TagRow[];
+  totalCents: number;
+  /** Lo vendido de productos sin ninguna etiqueta. */
+  untaggedCents: number;
+}
+
+/** Cuánto se vendió de cada etiqueta en un periodo. */
+export function reportTags(from: string, to: string): Promise<TagsReport> {
+  return invoke<TagsReport>("report_tags", { from, to });
+}
+
+/** Qué productos de una etiqueta se vendieron en un periodo. */
+export function reportTagProducts(from: string, to: string, tagId: number): Promise<ProductRow[]> {
+  return invoke<ProductRow[]>("report_tag_products", { from, to, tagId });
 }
 
 /** Cortes de caja hechos en el periodo (cualquier fecha), del más nuevo al más viejo. */

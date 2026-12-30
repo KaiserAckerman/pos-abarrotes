@@ -5,6 +5,7 @@
   import Icon from "../components/Icon.svelte";
   import BarChart, { type Bar } from "../components/BarChart.svelte";
   import ProductsReport from "../components/ProductsReport.svelte";
+  import TagsReport from "../components/TagsReport.svelte";
   import ClosingsReport from "../components/ClosingsReport.svelte";
   import {
     reportClosings,
@@ -17,7 +18,9 @@
   } from "../api";
   import { formatCents } from "../utils/money";
 
-  type View = "sales" | "products" | "closings";
+  let { onManageTags }: { onManageTags: () => void } = $props();
+
+  type View = "sales" | "products" | "tags" | "closings";
   type PeriodId = "today" | "yesterday" | "week" | "month" | "lastMonth" | "last30" | "custom";
 
   const periods: { id: PeriodId; label: string }[] = [
@@ -208,7 +211,7 @@
   <div class="head">
     <h1>Reportes</h1>
     <div class="tools">
-      {#if view !== "closings"}
+      {#if view === "sales" || view === "products"}
         <button class="btn small" onclick={() => (asTable = !asTable)} aria-pressed={asTable}>
           <Icon name={asTable ? "chart-bar" : "list-checks"} />
           {asTable ? "Ver como gráfica" : "Ver como tabla"}
@@ -243,6 +246,11 @@
       onclick={() => (view = "products")}>
       <Icon name="package" />
       Productos
+    </button>
+    <button class="view" class:selected={view === "tags"} role="tab" aria-selected={view === "tags"}
+      onclick={() => (view = "tags")}>
+      <Icon name="tag" />
+      Etiquetas
     </button>
     <button class="view" class:selected={view === "closings"} role="tab" aria-selected={view === "closings"}
       onclick={() => (view = "closings")}>
@@ -292,6 +300,8 @@
       {:else}
         <p class="label">Cargando…</p>
       {/if}
+    {:else if view === "tags"}
+      <TagsReport from={report.from} to={report.to} onManage={onManageTags} />
     {:else if view === "products"}
       {#if products}
         <p class="hint">

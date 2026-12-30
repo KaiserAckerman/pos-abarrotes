@@ -2,6 +2,12 @@
 
 Notas de cada versión en español sencillo.
 
+## 1.2.0 (2026-12-30)
+
+- Productos: botón **Etiquetas** para armar grupos como "Refrescos", "Coca-Cola" o "Sabritas". Se crean una vez y luego solo se eligen; un producto puede llevar varias. Si se escribe una que ya existe o muy parecida, el programa ofrece usar esa.
+- Etiquetas, **Elegir productos**: se busca, por ejemplo, "coca", se marcan todos los que salen y se guardan de una vez. También se pueden escanear uno tras otro. Al editar un producto se tocan las que lleva.
+- Reportes: pestaña **Etiquetas** con el dinero y las piezas que se vendieron de cada una y, al tocarla, qué productos fueron. También cuentan las ventas de antes de poner la etiqueta. "Descargar en Excel" trae una hoja de etiquetas.
+
 ## 1.1.1 (2026-12-29)
 
 - **Pantallas chicas:** en computadoras con pantalla de 1366 × 768 el programa se acomoda solo. Letras, botones y márgenes un poco más chicos para que quepan más productos en la venta, se vean completos los botones rápidos y los cuadros como "Sacar dinero" quepan sin bajar. En pantallas más grandes todo sigue igual y no hay nada que encender.

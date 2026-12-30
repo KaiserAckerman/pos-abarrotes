@@ -38,6 +38,14 @@ Base de datos **SQLite**, un solo archivo en la carpeta de datos de la app (`%AP
 | active | INTEGER | 0 = quitado del catálogo. Los productos no se borran; al quitarlo se le quita el código para poder reusarlo (D26) |
 | created_at / updated_at | TEXT | |
 
+### `tags` y `product_tags` (D56, migración 0011)
+Etiquetas para ver ventas por grupo. Un producto puede llevar varias.
+| Tabla | Columna | Notas |
+|---|---|---|
+| tags | id, name, created_at | Nombre como se escribió, máximo 30 letras |
+| tags | match_key UNIQUE | El nombre sin mayúsculas, acentos, espacios ni signos: "Coca-Cola" y "coca cola" chocan |
+| product_tags | product_id, tag_id (PK) | Se borran solos si se borra el producto o la etiqueta. Al quitar un producto del catálogo se quedan, para que sus ventas sigan contando |
+
 Productos de servicio precargados: "Impresión B/N", "Impresión color", "Copia", "Escaneo" (`unit = service`, `track_stock = 0`).
 
 ### `stock_movements`
@@ -183,3 +191,4 @@ Clave-valor para configuración y feature flags.
 - `sale_items(sale_id)`, `sale_items(product_id)`.
 - `stock_movements(product_id, created_at)` y `stock_movements(ref_sale_id)` (para cancelar ventas, migración 0004).
 - `print_jobs(status, received_at)`.
+- `product_tags(tag_id)`.

@@ -16,7 +16,7 @@ Punto de venta de escritorio para una tienda pequeña de abarrotes, papelería e
 | **Caja** | Cuánto debe haber, corte de caja una vez al día (cuadró, sobró o faltó), fondo y meter o sacar dinero opcionales. |
 | **Impresiones y WhatsApp** | WhatsApp Web dentro del programa; lo que se descarga llega a "Por imprimir" con su miniatura y de qué chat vino. Fotos, PDF, Word y Excel; varias fotos por hoja, a color o en blanco y negro, e impresión directa a la impresora elegida. |
 | **Escáner** | Hojas sueltas a un PDF (girar, recortar y ordenar) y **credencial de frente y vuelta en una sola hoja** (INE). |
-| **Reportes** | Ventas por periodo con gráficas, lo que más se vende, ganancia aproximada, cortes de cualquier fecha y "Descargar en Excel". |
+| **Reportes** | Ventas por periodo con gráficas, lo que más se vende, ganancia aproximada, ventas por etiqueta (Refrescos, Coca-Cola…), cortes de cualquier fecha y "Descargar en Excel". |
 | **Respaldos y actualizaciones** | Respaldo diario con copia a Google Drive y "Restaurar". Las versiones nuevas se instalan solas al abrir, nunca a media venta. |
 
 | Cobro en efectivo | Impresiones |
