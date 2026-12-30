@@ -230,7 +230,7 @@
     margin: var(--space-3) 0;
     padding: var(--space-3);
     border-radius: var(--radius-control);
-    font-size: 40px;
+    font-size: var(--text-result);
     font-weight: var(--weight-semibold);
     text-align: center;
   }
@@ -248,7 +248,7 @@
   }
   .note {
     width: 100%;
-    min-height: 52px;
+    min-height: var(--control-medium-height);
     margin-top: var(--space-1);
     padding: 0 var(--space-3);
     border: 1px solid var(--color-border);

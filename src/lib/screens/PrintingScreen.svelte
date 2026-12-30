@@ -774,4 +774,20 @@
   .row-actions .btn {
     white-space: nowrap;
   }
+
+  /* Pantallas chicas (D55) */
+  @media screen and (max-height: 740px) {
+    .printing {
+      padding-top: var(--space-1);
+      padding-bottom: 84px;
+    }
+    .thumb {
+      width: 88px;
+      height: 62px;
+    }
+    .files li {
+      padding-top: 2px;
+      padding-bottom: 2px;
+    }
+  }
 </style>

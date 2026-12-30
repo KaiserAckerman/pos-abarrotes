@@ -141,7 +141,7 @@
     flex-direction: column;
   }
   .big {
-    font-size: 40px;
+    font-size: var(--text-result);
     font-weight: var(--weight-semibold);
     color: var(--color-primary-ink);
   }
@@ -157,7 +157,7 @@
     margin-bottom: var(--space-2);
   }
   .small {
-    min-height: 48px;
+    min-height: var(--control-small-height);
     padding: 0 var(--space-4);
     font-size: var(--text-label);
   }

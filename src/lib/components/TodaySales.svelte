@@ -454,4 +454,12 @@
     opacity: 0.5;
     cursor: not-allowed;
   }
+
+  /* Pantallas chicas (D55) */
+  @media screen and (max-height: 740px) {
+    /* "Venta 000123" en un solo renglón */
+    .row {
+      grid-template-columns: 150px 1fr auto;
+    }
+  }
 </style>

@@ -104,7 +104,7 @@
     gap: var(--space-4);
     align-items: center;
     width: 100%;
-    min-height: 64px;
+    min-height: var(--control-min-height);
     padding: var(--space-2) var(--space-2);
     border: 0;
     background: none;

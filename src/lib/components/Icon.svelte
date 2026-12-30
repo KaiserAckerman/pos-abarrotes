@@ -135,10 +135,10 @@
 </script>
 
 <script lang="ts">
-  let { name, size = 28 }: { name: IconName; size?: number } = $props();
+  let { name, size }: { name: IconName; size?: number } = $props();
 </script>
 
-<span class="icon" style:width="{size}px" style:height="{size}px" aria-hidden="true">
+<span class="icon" style:width={size ? `${size}px` : null} style:height={size ? `${size}px` : null} aria-hidden="true">
   {@html icons[name]}
 </span>
 
@@ -146,6 +146,9 @@
   .icon {
     display: inline-flex;
     flex: none;
+    /* Sin tamaño propio, el del sistema de diseño (más chico en pantallas chicas) */
+    width: var(--icon-size);
+    height: var(--icon-size);
     color: inherit;
   }
   .icon :global(svg) {

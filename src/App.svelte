@@ -333,7 +333,7 @@
     flex: 1;
   }
   .test-mode .btn {
-    min-height: 48px;
+    min-height: var(--control-small-height);
   }
   .shell {
     display: flex;

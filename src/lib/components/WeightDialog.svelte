@@ -153,7 +153,7 @@
     border: 1px solid var(--color-border);
     border-bottom: 2px solid var(--color-accent);
     border-radius: var(--radius-control);
-    font-size: 46px;
+    font-size: var(--text-display);
     font-weight: var(--weight-semibold);
     text-align: right;
     white-space: nowrap;
@@ -183,7 +183,7 @@
     border-radius: var(--radius-control);
     background: var(--color-muted);
     color: var(--color-foreground);
-    font-size: 30px;
+    font-size: var(--text-key);
   }
   .pad button:hover {
     background: #f0f0f0;

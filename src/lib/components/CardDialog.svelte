@@ -264,7 +264,7 @@
   }
   .amount {
     margin: var(--space-3) 0;
-    font-size: 64px;
+    font-size: var(--text-amount);
     font-weight: var(--weight-semibold);
     line-height: 1.05;
     text-align: center;
@@ -272,7 +272,7 @@
   .send {
     width: 100%;
     min-height: var(--control-pay-height);
-    font-size: 26px;
+    font-size: var(--text-pay);
   }
   .hint {
     color: var(--color-muted-foreground);
