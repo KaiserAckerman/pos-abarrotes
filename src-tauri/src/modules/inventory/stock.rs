@@ -191,6 +191,7 @@ mod tests {
                 min_stock_milli: None,
                 quick_button: false,
                 initial_stock_milli: Some(initial),
+                tag_ids: None,
             },
         )
         .unwrap()

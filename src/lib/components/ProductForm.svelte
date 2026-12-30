@@ -7,15 +7,18 @@
   import { onMount, tick, untrack } from "svelte";
   import Icon from "./Icon.svelte";
   import StockDialog from "./StockDialog.svelte";
+  import TagNameForm from "./TagNameForm.svelte";
   import {
     catalogCreate,
     catalogDeactivate,
     catalogUpdate,
     stockHistory,
+    tagList,
     type Category,
     type Movement,
     type ProductDetail,
     type ProductInput,
+    type Tag,
   } from "../api";
   import { centsToInput, formatCents, parseMoneyField } from "../utils/money";
   import { formatQty, parseQtyField, qtyToField } from "../utils/quantity";
@@ -57,6 +60,30 @@
   let initialStock = $state("");
   let minStock = $state(start.product?.minStockMilli != null ? qtyToField(start.product.minStockMilli) : "");
   let quickButton = $state(start.product?.quickButton ?? false);
+
+  /** Etiquetas (D56): todas las que hay y las que lleva este producto. */
+  let tags = $state<Tag[]>(start.product?.tags ?? []);
+  let tagIds = $state<number[]>((start.product?.tags ?? []).map((t) => t.id));
+  let creatingTag = $state(false);
+
+  async function loadTags() {
+    try {
+      tags = await tagList();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  function toggleTag(id: number) {
+    tagIds = tagIds.includes(id) ? tagIds.filter((t) => t !== id) : [...tagIds, id];
+  }
+
+  /** Se creó una etiqueta aquí mismo (o se eligió una que ya existía). */
+  async function tagReady(tag: Tag) {
+    creatingTag = false;
+    if (!tagIds.includes(tag.id)) tagIds = [...tagIds, tag.id];
+    await loadTags();
+  }
 
   let error = $state<string | null>(null);
   let busy = $state(false);
@@ -166,6 +193,7 @@
       minStockMilli,
       quickButton,
       initialStockMilli,
+      tagIds,
     };
   }
 
@@ -231,6 +259,7 @@
     if (isNew && !barcode) barcodeInput.focus();
     else nameInput.focus();
     loadMovements();
+    loadTags();
   });
 </script>
 
@@ -379,6 +408,28 @@
           <span>Sin categoría</span>
         </button>
       </div>
+    </fieldset>
+
+    <fieldset class="field wide">
+      <legend class="label">Etiquetas (opcional, puede llevar varias)</legend>
+      <div class="choices">
+        {#each tags as t (t.id)}
+          {@const on = tagIds.includes(t.id)}
+          <button type="button" class="choice" class:selected={on} aria-pressed={on} onclick={() => toggleTag(t.id)}>
+            {#if on}<Icon name="check" />{/if}
+            <span>{t.name}</span>
+          </button>
+        {/each}
+        {#if creatingTag}
+          <TagNameForm onDone={tagReady} onCancel={() => (creatingTag = false)} />
+        {:else}
+          <button type="button" class="choice" onclick={() => (creatingTag = true)}>
+            <Icon name="plus" />
+            <span>Nueva etiqueta</span>
+          </button>
+        {/if}
+      </div>
+      <span class="hint">Sirven para ver en Reportes cuánto se vende de cada grupo.</span>
     </fieldset>
 
     <div class="field wide">

@@ -275,35 +275,7 @@ pub struct ProductsReport {
 /// costo de cada venta.
 pub fn products(conn: &Connection, from: &str, to: &str) -> AppResult<ProductsReport> {
     check_period(conn, from, to)?;
-    let mut stmt = conn.prepare(
-        "SELECT i.product_id, COALESCE(p.name, MAX(i.name_snapshot)), c.name, c.color,
-                COALESCE(p.unit, 'piece'), SUM(i.qty_milli), SUM(i.line_total_cents),
-                COUNT(DISTINCT i.sale_id),
-                CASE WHEN p.cost_cents IS NULL THEN NULL
-                     ELSE SUM(i.line_total_cents) - (SUM(i.qty_milli) * p.cost_cents + 500) / 1000 END
-         FROM sale_items i
-         JOIN sales s ON s.id = i.sale_id
-         LEFT JOIN products p ON p.id = i.product_id
-         LEFT JOIN categories c ON c.id = p.category_id
-         WHERE s.status = 'completed' AND date(s.completed_at, 'localtime') BETWEEN ?1 AND ?2
-         GROUP BY i.product_id, CASE WHEN i.product_id IS NULL THEN i.name_snapshot END
-         ORDER BY 7 DESC, 2
-         LIMIT ?3",
-    )?;
-    let rows = stmt.query_map(params![from, to, MAX_PRODUCTS], |r| {
-        Ok(ProductRow {
-            product_id: r.get(0)?,
-            name: r.get(1)?,
-            category: r.get(2)?,
-            color: r.get(3)?,
-            unit: r.get(4)?,
-            qty_milli: r.get(5)?,
-            total_cents: r.get(6)?,
-            sale_count: r.get(7)?,
-            profit_cents: r.get(8)?,
-        })
-    })?;
-    let products: Vec<ProductRow> = rows.collect::<Result<_, _>>()?;
+    let products = product_rows(conn, from, to, None)?;
 
     let mut stmt = conn.prepare(
         "SELECT c.name, c.color, SUM(i.line_total_cents)
@@ -339,6 +311,123 @@ pub fn products(conn: &Connection, from: &str, to: &str) -> AppResult<ProductsRe
         },
     )?;
     Ok(ProductsReport { products, categories, profit })
+}
+
+/// Lo vendido de cada producto en el periodo, de más a menos dinero. Con
+/// `tag_id`, solo los productos que llevan hoy esa etiqueta.
+fn product_rows(conn: &Connection, from: &str, to: &str, tag_id: Option<i64>) -> AppResult<Vec<ProductRow>> {
+    let mut stmt = conn.prepare(
+        "SELECT i.product_id, COALESCE(p.name, MAX(i.name_snapshot)), c.name, c.color,
+                COALESCE(p.unit, 'piece'), SUM(i.qty_milli), SUM(i.line_total_cents),
+                COUNT(DISTINCT i.sale_id),
+                CASE WHEN p.cost_cents IS NULL THEN NULL
+                     ELSE SUM(i.line_total_cents) - (SUM(i.qty_milli) * p.cost_cents + 500) / 1000 END
+         FROM sale_items i
+         JOIN sales s ON s.id = i.sale_id
+         LEFT JOIN products p ON p.id = i.product_id
+         LEFT JOIN categories c ON c.id = p.category_id
+         WHERE s.status = 'completed' AND date(s.completed_at, 'localtime') BETWEEN ?1 AND ?2
+           AND (?4 IS NULL OR i.product_id IN (SELECT product_id FROM product_tags WHERE tag_id = ?4))
+         GROUP BY i.product_id, CASE WHEN i.product_id IS NULL THEN i.name_snapshot END
+         ORDER BY 7 DESC, 2
+         LIMIT ?3",
+    )?;
+    let rows = stmt.query_map(params![from, to, MAX_PRODUCTS, tag_id], |r| {
+        Ok(ProductRow {
+            product_id: r.get(0)?,
+            name: r.get(1)?,
+            category: r.get(2)?,
+            color: r.get(3)?,
+            unit: r.get(4)?,
+            qty_milli: r.get(5)?,
+            total_cents: r.get(6)?,
+            sale_count: r.get(7)?,
+            profit_cents: r.get(8)?,
+        })
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
+}
+
+/// Lo vendido de una etiqueta (D56). Las cantidades van separadas porque no
+/// se pueden sumar piezas con kilos.
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct TagRow {
+    pub id: i64,
+    pub name: String,
+    pub total_cents: i64,
+    pub piece_milli: i64,
+    pub kg_milli: i64,
+    pub service_milli: i64,
+    /// En cuántas ventas apareció al menos un producto con la etiqueta.
+    pub sale_count: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TagsReport {
+    /// Todas las etiquetas, también las que no vendieron, de más a menos
+    /// dinero. Un producto cuenta en cada una de las suyas, así que
+    /// sumarlas puede dar más que lo vendido.
+    pub tags: Vec<TagRow>,
+    /// Todo lo vendido en el periodo, con o sin etiqueta.
+    pub total_cents: i64,
+    /// Lo vendido de productos sin ninguna etiqueta.
+    pub untagged_cents: i64,
+}
+
+/// Cuánto se vendió de cada etiqueta en el periodo. Usa las etiquetas que
+/// tienen HOY los productos, así que cuentan también las ventas anteriores a
+/// ponerlas.
+pub fn tags(conn: &Connection, from: &str, to: &str) -> AppResult<TagsReport> {
+    check_period(conn, from, to)?;
+    let mut stmt = conn.prepare(
+        "WITH sold AS (
+             SELECT i.product_id, i.sale_id, i.qty_milli, i.line_total_cents, p.unit
+             FROM sale_items i
+             JOIN sales s ON s.id = i.sale_id
+             JOIN products p ON p.id = i.product_id
+             WHERE s.status = 'completed' AND date(s.completed_at, 'localtime') BETWEEN ?1 AND ?2
+         )
+         SELECT t.id, t.name, COALESCE(SUM(sold.line_total_cents), 0),
+                COALESCE(SUM(CASE WHEN sold.unit = 'piece' THEN sold.qty_milli END), 0),
+                COALESCE(SUM(CASE WHEN sold.unit = 'kg' THEN sold.qty_milli END), 0),
+                COALESCE(SUM(CASE WHEN sold.unit = 'service' THEN sold.qty_milli END), 0),
+                COUNT(DISTINCT sold.sale_id)
+         FROM tags t
+         LEFT JOIN product_tags pt ON pt.tag_id = t.id
+         LEFT JOIN sold ON sold.product_id = pt.product_id
+         GROUP BY t.id
+         ORDER BY 3 DESC, t.match_key",
+    )?;
+    let rows = stmt.query_map([from, to], |r| {
+        Ok(TagRow {
+            id: r.get(0)?,
+            name: r.get(1)?,
+            total_cents: r.get(2)?,
+            piece_milli: r.get(3)?,
+            kg_milli: r.get(4)?,
+            service_milli: r.get(5)?,
+            sale_count: r.get(6)?,
+        })
+    })?;
+    let tags = rows.collect::<Result<_, _>>()?;
+    let (total_cents, untagged_cents) = conn.query_row(
+        "SELECT COALESCE(SUM(i.line_total_cents), 0),
+                COALESCE(SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM product_tags pt WHERE pt.product_id = i.product_id)
+                                  THEN i.line_total_cents END), 0)
+         FROM sale_items i JOIN sales s ON s.id = i.sale_id
+         WHERE s.status = 'completed' AND date(s.completed_at, 'localtime') BETWEEN ?1 AND ?2",
+        [from, to],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )?;
+    Ok(TagsReport { tags, total_cents, untagged_cents })
+}
+
+/// Los productos de una etiqueta que se vendieron en el periodo.
+pub fn tag_products(conn: &Connection, from: &str, to: &str, tag_id: i64) -> AppResult<Vec<ProductRow>> {
+    check_period(conn, from, to)?;
+    product_rows(conn, from, to, Some(tag_id))
 }
 
 #[cfg(test)]
@@ -495,6 +584,51 @@ mod tests {
                 without_cost_cents: b.price_cents,
             }
         );
+    }
+
+    #[test]
+    fn ventas_por_etiqueta() {
+        let mut conn = open_in_memory();
+        demo::load(&mut conn).unwrap();
+        let find = |conn: &Connection, i: usize| {
+            inventory::find_by_barcode(conn, demo::DEMO_PRODUCTS[i].barcode).unwrap().unwrap()
+        };
+        let (cola, water, pen) = (find(&conn, 0), find(&conn, 2), find(&conn, 27));
+        let mut sale = CurrentSale::default();
+        for p in [&cola, &cola, &water, &pen] {
+            sale.add_product(p).unwrap();
+        }
+        let total = 2 * cola.price_cents + water.price_cents + pen.price_cents;
+        checkout::complete_cash_sale(&mut conn, &sale, total).unwrap();
+        // Una cancelada no cuenta.
+        let gone = checkout::complete_cash_sale(&mut conn, &sale, total).unwrap();
+        history::cancel(&mut conn, gone.sale_id, "Me equivoqué al cobrar").unwrap();
+
+        // Se etiqueta DESPUÉS de vender: esas ventas también cuentan.
+        let mut tag = |name: &str, ids: &[i64]| match inventory::tags::save(&mut conn, None, name, false).unwrap() {
+            inventory::tags::SaveTag::Saved { tag } => {
+                inventory::tags::set_products(&mut conn, tag.id, ids, &[]).unwrap();
+                tag.id
+            }
+            other => panic!("{other:?}"),
+        };
+        let drinks = tag("Bebidas frías", &[cola.id, water.id]);
+        let coke = tag("Cola", &[cola.id]);
+        tag("Sin ventas", &[]);
+
+        let day = today(&conn);
+        let r = tags(&conn, &day, &day).unwrap();
+        let rows: Vec<_> = r.tags.iter().map(|t| (t.id, t.total_cents, t.piece_milli, t.sale_count)).collect();
+        assert_eq!(rows[0], (drinks, 2 * cola.price_cents + water.price_cents, 3000, 1));
+        assert_eq!(rows[1], (coke, 2 * cola.price_cents, 2000, 1));
+        assert_eq!((rows.len(), rows[2].1, rows[2].3), (3, 0, 0));
+        assert_eq!((r.total_cents, r.untagged_cents), (total, pen.price_cents));
+
+        let sold = tag_products(&conn, &day, &day, drinks).unwrap();
+        assert_eq!(sold.iter().map(|p| p.product_id.unwrap()).collect::<Vec<_>>(), [cola.id, water.id]);
+        // Un producto quitado del catálogo conserva sus ventas en la etiqueta.
+        inventory::catalog::deactivate(&conn, cola.id).unwrap();
+        assert_eq!(tags(&conn, &day, &day).unwrap().tags[0].total_cents, rows[0].1);
     }
 
     #[test]

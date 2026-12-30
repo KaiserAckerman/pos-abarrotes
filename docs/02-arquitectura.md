@@ -93,7 +93,7 @@ pos-abarrotes/
 | Módulo | Responsabilidad |
 |---|---|
 | `db` | Conexión SQLite (`rusqlite` con feature `bundled`), modo WAL con `synchronous = FULL` (nada se pierde en un apagón, D24), migraciones al arrancar |
-| `inventory` | Productos y búsqueda (`catalog`), productos de prueba (`demo`), movimientos de stock: entradas, correcciones con motivo e historial (`stock`, D27) |
+| `inventory` | Productos y búsqueda (`catalog`), productos de prueba (`demo`), movimientos de stock: entradas, correcciones con motivo e historial (`stock`, D27), etiquetas (`tags`, D56) |
 | `sales` | Venta en curso (copiada a la base en cada cambio, D24), cálculo de totales, cobro y cierre en una transacción, caja del día (D25), ventas del día y cancelación de ventas cobradas (`history`, D27), fondo, entradas/salidas de efectivo y corte de caja (`closing`, D28) |
 | `printing` | Carpeta de impresiones, lista de sus archivos, bytes para la vista previa e impresión (que se hacen en la interfaz con pdf.js, D37), lista de impresoras con su estado e impresión directa desde el navegador interno (`printers`, D46), y Word y Excel a PDF (`convert`, D47) y abrir los .zip de WhatsApp (hecho, D35 y D37). Pendiente: limpieza de archivos viejos y cobro |
 | `scanner` | Escanear a PDF desde la multifuncional, una hoja a la vez: sistema de escáneres de Windows (`winrt`, crate `windows`) con WIA por PowerShell de respaldo; la lista de escáneres; el PDF se arma en Rust (D42, D46) |

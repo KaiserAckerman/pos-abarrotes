@@ -29,6 +29,7 @@ const MIGRATION_FILES: &[&str] = &[
     include_str!("../../migrations/0008_print_job_status.sql"),
     include_str!("../../migrations/0009_reports_on.sql"),
     include_str!("../../migrations/0010_mercadopago.sql"),
+    include_str!("../../migrations/0011_tags.sql"),
 ];
 
 /// Archivo de la base real.

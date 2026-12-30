@@ -2,7 +2,7 @@
 //! periodo, en varias hojas, para revisarlo en Excel o dárselo al contador.
 //!
 //! - Resumen, Por día, Ventas (cada venta, también las canceladas),
-//!   Productos y Cortes.
+//!   Productos, Etiquetas (si hay, D56) y Cortes.
 //! - Los importes se guardan en la base en centavos; aquí se escriben como
 //!   pesos con formato de moneda, porque es lo que se lee en Excel. Es solo
 //!   para mostrar: nada de esto vuelve al programa.
@@ -12,7 +12,7 @@ use std::path::{Path, PathBuf};
 use rusqlite::Connection;
 use rust_xlsxwriter::{Format, FormatAlign, Workbook, Worksheet, XlsxError};
 
-use super::{period, products};
+use super::{period, products, tags};
 use crate::error::{AppError, AppResult};
 use crate::modules::sales::closing;
 
@@ -59,6 +59,7 @@ fn header(sheet: &mut Worksheet, f: &Formats, titles: &[(&str, f64)]) -> Result<
 pub fn write(conn: &Connection, from: &str, to: &str, dir: &Path) -> AppResult<PathBuf> {
     let report = period(conn, from, to)?;
     let goods = products(conn, from, to)?;
+    let tagged = tags(conn, from, to)?;
     let closings = closing::closed_between(conn, from, to)?;
 
     let f = Formats {
@@ -200,6 +201,30 @@ pub fn write(conn: &Connection, from: &str, to: &str, dir: &Path) -> AppResult<P
         }
     }
 
+    // Etiquetas (D56)
+    if !tagged.tags.is_empty() {
+        let s = book.add_worksheet().set_name("Etiquetas").map_err(xlsx)?;
+        header(
+            s,
+            &f,
+            &[("Etiqueta", 32.0), ("Vendido", 14.0), ("Piezas", 12.0), ("Kilos", 12.0), ("Servicios", 12.0), ("En ventas", 11.0)],
+        )
+        .map_err(xlsx)?;
+        for (i, t) in tagged.tags.iter().enumerate() {
+            let r = i as u32 + 1;
+            s.write_string(r, 0, &t.name).map_err(xlsx)?;
+            s.write_number_with_format(r, 1, pesos(t.total_cents), &f.money).map_err(xlsx)?;
+            for (col, milli) in [(2, t.piece_milli), (3, t.kg_milli), (4, t.service_milli)] {
+                s.write_number(r, col, milli as f64 / 1000.0).map_err(xlsx)?;
+            }
+            s.write_number(r, 5, t.sale_count as f64).map_err(xlsx)?;
+        }
+        let r = tagged.tags.len() as u32 + 1;
+        s.write_string(r, 0, "Productos sin etiqueta").map_err(xlsx)?;
+        s.write_number_with_format(r, 1, pesos(tagged.untagged_cents), &f.money).map_err(xlsx)?;
+        s.write_string(r + 2, 0, "Un producto con varias etiquetas cuenta en cada una: no las sumes entre sí.").map_err(xlsx)?;
+    }
+
     // Cortes
     {
         let s = book.add_worksheet().set_name("Cortes").map_err(xlsx)?;
@@ -268,7 +293,7 @@ mod tests {
         let bytes = std::fs::read(&first).unwrap();
         assert_eq!(&bytes[..2], b"PK");
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
-        assert!(zip.by_name("xl/worksheets/sheet5.xml").is_ok());
+        assert!(zip.by_name("xl/worksheets/sheet6.xml").is_ok());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

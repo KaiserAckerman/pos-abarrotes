@@ -16,10 +16,11 @@ use crate::modules::sales::{draft, CurrentSale, SaleView};
 use crate::modules::inventory::catalog::{self, Category, ListFilter, ProductDetail, ProductInput, ProductList};
 use crate::modules::inventory::import::{self, ImportSummary};
 use crate::modules::inventory::stock::{self, Movement};
+use crate::modules::inventory::tags::{self, SaveTag, TagProduct, TagSummary};
 use crate::modules::autostart::{self, AutostartStatus};
 use crate::modules::backup::{self, BackupFile};
 use crate::modules::updates::{self, PendingUpdate, UpdateCheck, UpdateProgress};
-use crate::modules::reports::{self, PeriodReport, ProductsReport};
+use crate::modules::reports::{self, PeriodReport, ProductRow, ProductsReport, TagsReport};
 use crate::modules::mercadopago::{self, api as mp_api, CardCharge, MpConfig};
 use crate::modules::{inventory, printing, scanner, settings, whatsapp};
 
@@ -346,6 +347,37 @@ pub fn catalog_template(app: tauri::AppHandle) -> AppResult<String> {
         .or_else(|_| app.path().document_dir())
         .map_err(|_| AppError::User("No se encontró la carpeta Descargas.".into()))?;
     Ok(import::save_template(&dir)?.display().to_string())
+}
+
+/// Etiquetas (D56) y cuántos productos lleva cada una.
+#[tauri::command]
+pub fn tag_list(db: State<'_, Db>) -> AppResult<Vec<TagSummary>> {
+    tags::list(&*lock(&db)?)
+}
+
+/// Crea una etiqueta (sin `id`) o le cambia el nombre. Si ya hay una igual o
+/// muy parecida no guarda nada y dice cuál; `force` acepta la parecida.
+#[tauri::command]
+pub fn tag_save(db: State<'_, Db>, id: Option<i64>, name: String, force: bool) -> AppResult<SaveTag> {
+    tags::save(&mut *lock(&db)?, id, &name, force)
+}
+
+/// "Quitar etiqueta" (ya confirmado). No cambia productos ni ventas.
+#[tauri::command]
+pub fn tag_remove(db: State<'_, Db>, id: i64) -> AppResult<()> {
+    tags::remove(&*lock(&db)?, id)
+}
+
+/// Productos para elegir cuáles llevan una etiqueta.
+#[tauri::command]
+pub fn tag_products(db: State<'_, Db>, tag_id: i64, query: String) -> AppResult<Vec<TagProduct>> {
+    tags::products(&*lock(&db)?, tag_id, &query)
+}
+
+/// Pone y quita una etiqueta a muchos productos de una vez.
+#[tauri::command]
+pub fn tag_set_products(db: State<'_, Db>, tag_id: i64, add: Vec<i64>, remove: Vec<i64>) -> AppResult<()> {
+    tags::set_products(&mut *lock(&db)?, tag_id, &add, &remove)
 }
 
 /// Botones rápidos de la pantalla Vender.
@@ -1002,6 +1034,18 @@ pub fn report_period(db: State<'_, Db>, from: String, to: String) -> AppResult<P
 #[tauri::command]
 pub fn report_products(db: State<'_, Db>, from: String, to: String) -> AppResult<ProductsReport> {
     reports::products(&*lock(&db)?, &from, &to)
+}
+
+/// Reportes: cuánto se vendió de cada etiqueta (D56).
+#[tauri::command]
+pub fn report_tags(db: State<'_, Db>, from: String, to: String) -> AppResult<TagsReport> {
+    reports::tags(&*lock(&db)?, &from, &to)
+}
+
+/// Reportes: qué productos de una etiqueta se vendieron.
+#[tauri::command]
+pub fn report_tag_products(db: State<'_, Db>, from: String, to: String, tag_id: i64) -> AppResult<Vec<ProductRow>> {
+    reports::tag_products(&*lock(&db)?, &from, &to, tag_id)
 }
 
 /// Reportes: cortes de caja hechos en el periodo (cualquier fecha).

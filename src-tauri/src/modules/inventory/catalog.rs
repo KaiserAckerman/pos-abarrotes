@@ -12,7 +12,8 @@
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
-use super::normalize;
+use super::tags::{self, Tag};
+use super::{matches_words, normalize};
 use crate::error::{AppError, AppResult};
 
 /// Precio o costo máximo: $99,999.99.
@@ -49,6 +50,8 @@ pub struct ProductDetail {
     pub quick_button: bool,
     /// Se vendió más de lo que había registrado: "Revisar inventario" (D54).
     pub check_stock: bool,
+    /// Etiquetas que lleva, por nombre (D56).
+    pub tags: Vec<Tag>,
 }
 
 /// Qué productos muestra la lista.
@@ -77,6 +80,8 @@ pub struct ProductInput {
     pub quick_button: bool,
     /// Solo al dar de alta; en la edición se ignora.
     pub initial_stock_milli: Option<i64>,
+    /// Etiquetas con las que se queda (D56). Vacío: no se tocan las que tenga.
+    pub tag_ids: Option<Vec<i64>>,
 }
 
 /// Resultado de la lista: los productos que caben y cuántos coinciden en total.
@@ -102,10 +107,17 @@ fn detail_select() -> String {
     format!(
         "SELECT p.id, p.barcode, p.name, p.category_id, c.name, c.color, p.price_cents,
         p.cost_cents, p.unit, p.stock_milli, p.min_stock_milli, p.track_stock, p.quick_button,
-        p.track_stock = 1 AND p.stock_milli < 0 AND {}
+        p.track_stock = 1 AND p.stock_milli < 0 AND {},
+        (SELECT json_group_array(json_object('id', t.id, 'name', t.name) ORDER BY t.match_key)
+         FROM product_tags pt JOIN tags t ON t.id = pt.tag_id WHERE pt.product_id = p.id)
      FROM products p LEFT JOIN categories c ON c.id = p.category_id",
         super::stock::COUNTED_SQL
     )
+}
+
+fn tags_from_json(json: &str) -> rusqlite::Result<Vec<Tag>> {
+    serde_json::from_str(json)
+        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(14, rusqlite::types::Type::Text, Box::new(e)))
 }
 
 fn detail_from_row(r: &Row) -> rusqlite::Result<ProductDetail> {
@@ -124,6 +136,7 @@ fn detail_from_row(r: &Row) -> rusqlite::Result<ProductDetail> {
         track_stock: r.get(11)?,
         quick_button: r.get(12)?,
         check_stock: r.get(13)?,
+        tags: tags_from_json(&r.get::<_, String>(14)?)?,
     })
 }
 
@@ -172,11 +185,8 @@ pub fn list(conn: &Connection, query: &str, filter: ListFilter, limit: usize) ->
             matches.push((true, product));
             continue;
         }
-        let name = normalize(&product.name);
-        let by_name = words.iter().all(|w| name.contains(w));
-        let by_code = words.len() == 1 && product.barcode.as_deref().is_some_and(|b| b.contains(words[0]));
-        if by_name || by_code {
-            matches.push((name.starts_with(words[0]), product));
+        if matches_words(&words, &product.name, product.barcode.as_deref()) {
+            matches.push((normalize(&product.name).starts_with(words[0]), product));
         }
     }
     matches.sort_by_key(|(starts, _)| !*starts);
@@ -332,6 +342,9 @@ pub(super) fn create_in(tx: &Connection, input: &ProductInput, note: &str) -> Ap
             params![id, initial, note],
         )?;
     }
+    if let Some(ids) = &input.tag_ids {
+        tags::set_for_product(tx, id, ids)?;
+    }
     Ok(id)
 }
 
@@ -371,6 +384,9 @@ pub(super) fn update_in(tx: &Connection, id: i64, input: &ProductInput) -> AppRe
             id
         ],
     )?;
+    if let Some(ids) = &input.tag_ids {
+        tags::set_for_product(tx, id, ids)?;
+    }
     Ok(())
 }
 
@@ -405,6 +421,7 @@ mod tests {
             min_stock_milli: None,
             quick_button: false,
             initial_stock_milli: None,
+            tag_ids: None,
         }
     }
 
@@ -529,6 +546,34 @@ mod tests {
         // Al corregir la existencia sale de la lista.
         super::super::stock::correct(&mut conn, counted, 5_000, "Conteo").unwrap();
         assert_eq!(list(&conn, "", ListFilter::CheckStock, 100).unwrap().total, 0);
+    }
+
+    #[test]
+    fn a_product_keeps_the_tags_it_was_saved_with() {
+        let mut conn = open_in_memory();
+        let mut ids = Vec::new();
+        for name in ["Refrescos", "Coca-Cola"] {
+            match tags::save(&mut conn, None, name, false).unwrap() {
+                tags::SaveTag::Saved { tag } => ids.push(tag.id),
+                other => panic!("{other:?}"),
+            }
+        }
+        let names = |p: &ProductDetail| p.tags.iter().map(|t| t.name.clone()).collect::<Vec<_>>();
+        let mut i = input(Some("1"), "Coca 600", 2000);
+        i.tag_ids = Some(vec![ids[0], ids[1], ids[0]]);
+        let p = create(&mut conn, &i).unwrap();
+        assert_eq!(names(&p), ["Coca-Cola", "Refrescos"]);
+        // Sin mandar etiquetas (carga desde Excel) se quedan las que tenía.
+        i.tag_ids = None;
+        assert_eq!(update(&mut conn, p.id, &i).unwrap().tags.len(), 2);
+        i.tag_ids = Some(vec![ids[0]]);
+        assert_eq!(names(&update(&mut conn, p.id, &i).unwrap()), ["Refrescos"]);
+        // Una etiqueta que ya no existe no guarda nada a medias.
+        i.name = "Otro nombre".into();
+        i.tag_ids = Some(vec![999]);
+        assert!(update(&mut conn, p.id, &i).is_err());
+        let same = get(&conn, p.id).unwrap().unwrap();
+        assert_eq!((same.name.as_str(), names(&same)), ("Coca 600", vec!["Refrescos".to_string()]));
     }
 
     #[test]
