@@ -845,4 +845,15 @@
     flex: 1;
     font-weight: var(--weight-semibold);
   }
+
+  /* Pantallas chicas (D55) */
+  @media screen and (max-height: 740px) {
+    /* Todas las opciones de arriba en un solo renglón */
+    .scan {
+      width: min(1200px, 100%);
+    }
+    .head > :global(.picker) {
+      flex-basis: 260px;
+    }
+  }
 </style>

@@ -2,6 +2,10 @@
 
 Notas de cada versión en español sencillo.
 
+## 1.1.1 (2026-12-29)
+
+- **Pantallas chicas:** en computadoras con pantalla de 1366 × 768 el programa se acomoda solo. Letras, botones y márgenes un poco más chicos para que quepan más productos en la venta, se vean completos los botones rápidos y los cuadros como "Sacar dinero" quepan sin bajar. En pantallas más grandes todo sigue igual y no hay nada que encender.
+
 ## 1.1.0 (2026-12-28)
 
 - Configuración: interruptor **Abrir al encender la computadora**. Encendido, el programa se abre solo al entrar a Windows. Empieza apagado y se elige en cada computadora.

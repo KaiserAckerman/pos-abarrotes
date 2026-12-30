@@ -209,4 +209,11 @@
   .table tr.best td {
     font-weight: var(--weight-semibold);
   }
+
+  /* Pantallas chicas (D55) */
+  @media screen and (max-height: 740px) {
+    .plot {
+      height: 200px;
+    }
+  }
 </style>

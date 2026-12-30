@@ -38,6 +38,13 @@
   --text-page:32px;
   --text-total:72px;   /* total a cobrar (mínimo 64px) */
   --text-change:96px;  /* cambio a entregar */
+  --text-amount:64px;  /* importe del cobro con tarjeta */
+  --text-report:56px;  /* total vendido en Reportes */
+  --text-display:46px; /* cantidad que se va tecleando */
+  --text-result:40px;  /* resultado del corte, ganancia */
+  --text-key:30px;     /* teclas del teclado numérico */
+  --text-dialog:28px;  /* título de los diálogos */
+  --text-pay:26px;     /* botón que termina un cobro */
   --weight-regular:400;--weight-semibold:600;--weight-bold:700;
   /* Forma y profundidad */
   --radius-control:4px;
@@ -47,8 +54,45 @@
   /* Tamaños y espacios */
   --control-min-height:64px;
   --control-pay-height:84px;
+  --control-view-height:56px;  /* pestañas de adentro (Reportes) */
+  --control-medium-height:52px;/* campos y botones de segunda línea */
+  --control-small-height:48px; /* botones dentro de avisos y encabezados */
+  --control-tiny-height:44px;  /* botones dentro de un renglón */
   --space-gap:12px;    /* separación mínima entre botones */
   --space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:24px;--space-6:32px;
   --icon-size:28px;
   --motion-duration:0ms; /* sin animaciones decorativas */
+}
+
+/* Pantallas chicas (D55): se aplica solo cuando la ventana tiene menos de 740 px
+   de alto, como una pantalla de 1366 × 768 (le quedan unos 690 px sin la barra de
+   Windows ni el título). En pantallas más grandes no cambia nada. Los componentes
+   que necesitan otro acomodo usan esta misma condición; `screen` evita que
+   afecte a las hojas que se imprimen. */
+@media screen and (max-height:740px){
+  :root{
+    --text-label:15px;
+    --text-base:18px;
+    --text-item:19px;
+    --text-title:20px;
+    --text-page:25px;
+    --text-total:56px;
+    --text-change:76px;
+    --text-amount:52px;
+    --text-report:44px;
+    --text-display:36px;
+    --text-result:32px;
+    --text-key:25px;
+    --text-dialog:23px;
+    --text-pay:22px;
+    --control-min-height:48px;
+    --control-pay-height:62px;
+    --control-view-height:46px;
+    --control-medium-height:44px;
+    --control-small-height:42px;
+    --control-tiny-height:38px;
+    --space-gap:10px;
+    --space-2:6px;--space-3:9px;--space-4:12px;--space-5:16px;--space-6:22px;
+    --icon-size:24px;
+  }
 }

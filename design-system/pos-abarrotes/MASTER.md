@@ -27,6 +27,7 @@ Que el programa se sienta parte de Windows: superficies claras y planas, jerarqu
 - Pesos: 400 normal, 600 semibold para títulos, botones y nombres de producto.
 - Números con `font-variant-numeric: tabular-nums`.
 - Tamaños: 16 px (solo etiquetas), 20 base, 22 producto, 24 títulos, 32 pantalla, 72 total, 96 cambio.
+- **Pantallas chicas (D55):** con menos de 740 px de alto disponibles, `tokens.css` cambia solo a tamaños compactos (15 etiquetas, 18 base, 19 producto, 20 títulos, 25 pantalla, 56 total, 76 cambio; botones de 48 px, íconos de 24 px). Usa siempre los tokens, nunca píxeles sueltos.
 
 ## Íconos
 - **Phosphor, peso regular**, como SVG dentro de la app (MIT). Tamaño de 28 px y color heredado (`currentColor`).

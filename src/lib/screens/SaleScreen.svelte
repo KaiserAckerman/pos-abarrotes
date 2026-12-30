@@ -671,7 +671,7 @@
     flex: 1;
   }
   .register {
-    min-height: 48px;
+    min-height: var(--control-small-height);
     padding: 0 var(--space-4);
   }
   .register :global(svg) {
@@ -918,5 +918,25 @@
     color: var(--color-foreground);
     font-size: 28px;
     font-weight: var(--weight-regular);
+  }
+
+  /* Pantallas chicas (D55) */
+  @media screen and (max-height: 740px) {
+    .items {
+      gap: var(--space-3);
+    }
+    .line {
+      padding: 5px var(--space-3);
+    }
+    .quick {
+      gap: var(--space-1);
+      padding-top: var(--space-2);
+    }
+    /* Que los dos renglones de botones se vean completos */
+    .quick-btn {
+      min-width: 130px;
+      padding: 1px var(--space-4);
+      line-height: 1.25;
+    }
   }
 </style>

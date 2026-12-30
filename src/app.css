@@ -110,7 +110,7 @@ button {
   align-items: center;
   gap: var(--space-3);
   margin: 0;
-  font-size: 28px;
+  font-size: var(--text-dialog);
   font-weight: var(--weight-semibold);
 }
 .dialog h2 .icon {

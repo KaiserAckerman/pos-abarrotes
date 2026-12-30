@@ -1048,4 +1048,33 @@
     justify-content: flex-end;
     gap: var(--space-gap);
   }
+
+  /* Pantallas chicas (D55) */
+  @media screen and (max-height: 740px) {
+    /* Impresora, copias e "Imprimir" en un solo renglón: más espacio para las hojas */
+    .send {
+      flex-wrap: nowrap;
+    }
+    .go .btn {
+      white-space: nowrap;
+    }
+    /* Hoja en grande: controles en dos columnas, para verlos todos sin bajar */
+    .side {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-content: start;
+      align-items: center;
+      width: 620px;
+    }
+    .side .seg {
+      flex: auto;
+      white-space: nowrap;
+    }
+    .side > .picked-name,
+    .side > .hint,
+    .side > .label,
+    .side > .group:has(.size-row) {
+      grid-column: 1 / -1;
+    }
+  }
 </style>

@@ -153,7 +153,7 @@
   }
   .note {
     width: 100%;
-    min-height: 52px;
+    min-height: var(--control-medium-height);
     padding: 0 var(--space-3);
     border: 1px solid var(--color-border);
     border-radius: var(--radius-control);

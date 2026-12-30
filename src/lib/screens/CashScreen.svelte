@@ -299,7 +299,7 @@
   .breakdown .expected {
     padding-top: var(--space-3);
     border-top: 1px solid var(--color-border);
-    font-size: 30px;
+    font-size: var(--text-key);
     font-weight: var(--weight-semibold);
   }
   .side {
@@ -308,7 +308,7 @@
   .close {
     width: 100%;
     min-height: var(--control-pay-height);
-    font-size: 26px;
+    font-size: var(--text-pay);
   }
   .moves {
     display: flex;
@@ -329,7 +329,7 @@
     color: var(--color-destructive);
   }
   .small {
-    min-height: 44px;
+    min-height: var(--control-tiny-height);
     padding: 0 var(--space-3);
     font-size: var(--text-label);
   }

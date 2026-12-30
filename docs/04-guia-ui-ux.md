@@ -25,6 +25,7 @@
   - Amarillo/ámbar: avisos (stock bajo, sin internet).
 - El color nunca es la única señal: siempre va acompañado de texto o ícono.
 - Ventana en pantalla completa o maximizada, pensada para 1366×768 como mínimo.
+- **Pantallas chicas (D55):** con menos de 740 px de alto disponibles (como en 1366×768) los tokens cambian solos a una versión compacta: texto base de 18 px, etiquetas de 15 px, botones de 48 px y total de 56 px. Es la única excepción a los mínimos de arriba. Por eso los tamaños se ponen siempre con tokens, y toda pantalla nueva se revisa también a **1366×690**.
 
 ## Textos
 

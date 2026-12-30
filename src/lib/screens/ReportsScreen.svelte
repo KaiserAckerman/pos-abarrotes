@@ -400,7 +400,7 @@
     font-variant-numeric: tabular-nums;
   }
   .small {
-    min-height: 48px;
+    min-height: var(--control-small-height);
     padding: 0 var(--space-4);
     font-size: var(--text-label);
   }
@@ -435,7 +435,7 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
-    min-height: 56px;
+    min-height: var(--control-view-height);
     padding: 0 var(--space-5);
     border: 0;
     border-bottom: 3px solid transparent;
@@ -458,7 +458,7 @@
     margin: var(--space-4) 0 var(--space-3);
   }
   .period {
-    min-height: 52px;
+    min-height: var(--control-medium-height);
     padding: 0 var(--space-4);
   }
   .period.selected {
@@ -478,7 +478,7 @@
     gap: var(--space-1);
   }
   .custom input {
-    min-height: 52px;
+    min-height: var(--control-medium-height);
     padding: 0 var(--space-3);
     font: inherit;
     border: 1px solid var(--color-border);
@@ -507,7 +507,7 @@
     gap: var(--space-1);
   }
   .total {
-    font-size: 56px;
+    font-size: var(--text-report);
     line-height: 1.1;
     font-weight: var(--weight-semibold);
   }
